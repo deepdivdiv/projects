@@ -240,11 +240,16 @@ async function step(name, fn) {
   await step('배속 1.25, 1.5, 1.75, 2배: 소리가 나고 다음 곡으로 넘어간다', async () => {
     await g.evaluate(() => window.Bridge.pause());
     await g.evaluate(() => window.Bridge.skipTo(1, 8600)); await sleep(300);
+    // 배속 버튼은 배속 창을 연다. 막대를 끌어 0.05 단위로 바꾼다.
+    await click('btnSpeed');
+    assert.equal(await hidden('speedMenu'), false);
     for (const [label, rate] of [['1.25x', 1.25], ['1.5x', 1.5], ['1.75x', 1.75], ['2x', 2]]) { // 멈춘 채로 올려서 시간에 영향받지 않게 한다.
-      await click('btnSpeed');
+      await g.evaluate(v => { const s = document.getElementById('speedSlider'); s.value = v; s.dispatchEvent(new Event('input')); }, rate);
       assert.equal(await text('btnSpeed'), label);
       assert.equal(await g.evaluate(() => window.__m.audio.playbackRate), rate);
     }
+    await g.keyboard.press('Escape'); await sleep(250);
+    assert.equal(await hidden('speedMenu'), true);
     const r = await g.evaluate(async () => {
       const a = window.__m.analyser, b = new Float32Array(2048), title = document.getElementById('trackTitle');
       const before = title.textContent;
@@ -266,7 +271,10 @@ async function step(name, fn) {
     assert.equal(r.next, '03 그림', '자동으로 다음 곡');
     assert.equal(r.rate, 2, '다음 곡에서도 배속 유지');
     await click('btnSpeed');
+    await g.evaluate(() => [...document.querySelectorAll('#speedPresets .chip')].find(x => x.textContent === '1.0x').click());
     assert.equal(await text('btnSpeed'), '1x');
+    await g.keyboard.press('Escape'); await sleep(250);
+    assert.equal(await hidden('speedMenu'), true);
   });
   await step('앨범아트: 재생 화면과 흐린 배경', async () => {
     await sleep(300);
@@ -282,7 +290,8 @@ async function step(name, fn) {
   });
   await step('한글(CP949) 태그', async () => {
     await g.evaluate(() => window.Bridge.skipTo(4, 0)); await sleep(500);
-    assert.equal(await text('trackAlbum'), '기초 영어');
+    // 제목 아랫줄은 아티스트(폰 2.5와 같음). 아티스트 태그가 없으면 앨범을 보여 준다.
+    assert.equal(await text('trackAlbum'), '홍길동');
     assert.equal(await g.$$eval('#playlist li[data-i].on', l => l.length), 1);
     await click('btnInfo'); await sleep(300);
     assert.match(await text('infoTags'), /한글 제목/);
@@ -290,6 +299,11 @@ async function step(name, fn) {
   });
   await step('이퀄라이저', async () => {
     await click('btnSettings'); await sleep(200);
+    // 꺼져 있을 때는 프리셋을 눌러도 켜지지 않는다. 스위치로 켠 뒤에 고른다.
+    await g.evaluate(() => [...document.querySelectorAll('#eqPresets .chip')].find(x => x.textContent === '저음 강화').click());
+    await sleep(100);
+    assert.equal(await g.evaluate(() => window.__m.filters[0].gain.value), 0);
+    await click('eqToggle');
     await g.evaluate(() => [...document.querySelectorAll('#eqPresets .chip')].find(x => x.textContent === '저음 강화').click());
     await sleep(100);
     assert.deepEqual(await g.evaluate(() => window.__m.filters.slice(0, 3).map(f => f.gain.value)), [6, 5, 4]);
@@ -326,7 +340,9 @@ async function step(name, fn) {
   await step('북마크 이미지 내보내기', async () => {
     await g.evaluate(() => document.querySelector('#sheetList .act').click()); await sleep(200);
     await click('markImage'); await sleep(500);
-    assert.deepEqual(await g.$$eval('#excerptFonts button', l => l.map(x => x.disabled)), [false, false]);
+    // 글꼴은 고르기 목록이다. 북마크 이미지에 쓰는 글꼴 파일(Pretendard, 리디바탕)도 함께 들어 있어야 한다.
+    assert.ok((await g.$$eval('#excerptFont option', l => l.length)) >= 2, '글꼴 목록');
+    assert.equal(await g.evaluate(() => document.fonts.check('16px "DAA Ridi"') || fetch('fonts/RIDIBatang.woff').then(r => r.ok)), true);
     await shot('6_excerpt');
     await click('excerptShare'); await sleep(300);
     assert.match(await text('toast'), /복사/);
@@ -369,7 +385,7 @@ async function step(name, fn) {
     assert.ok(!(await text('sheetList')).includes('경로 다른 메모'), '거절하면 붙이지 않는다');
     dialogAnswer = true;
     await click('btnImportSheet'); await sleep(400);
-    assert.match(await text('toast'), /1개는 곡에 다시 연결했습니다/);
+    assert.match(await text('toast'), /1개는 트랙에 다시 연결했습니다/);
     assert.match(await text('sheetList'), /경로 다른 메모/);
     await g.evaluate(() => [...document.querySelectorAll('#sheetList .main')].find(x => x.innerText.includes('경로 다른')).click()); await sleep(500);
     assert.equal(await text('trackTitle'), '03 그림');
@@ -392,7 +408,7 @@ async function step(name, fn) {
     const list = await text('sheetList');
     assert.match(list, /시간만 살린 메모/);
     assert.ok(!list.includes('곡보다 긴 위치'));
-    assert.match(await text('toast'), /1개는 곡에 다시 연결.*1개는 곡 길이를 넘어/);
+    assert.match(await text('toast'), /1개는 트랙에 다시 연결.*1개는 트랙 길이를 넘어/);
     await g.evaluate(() => [...document.querySelectorAll('#sheetList .main')].find(x => x.innerText.includes('시간만')).click()); await sleep(500);
     assert.equal(await text('trackTitle'), '02 둘째');
     assert.match(await text('timeCur'), /00:0[56]/);
@@ -607,6 +623,82 @@ async function step(name, fn) {
     assert.equal(await hidden('player'), false);
     assert.equal(await text('trackTitle'), '03 그림');
   });
+  await step('재생목록 저장: 저장, 덮어쓰기, 불러오기, 순서, 이름 바꾸기, 지우기', async () => {
+    const before = await rowsOf();
+    const names = () => g.$$eval('#plList li.plRow .name', l => l.map(x => x.textContent));
+    const typeName = async v => {
+      await g.evaluate(v => { const i = document.getElementById('nameInput'); i.value = v; i.dispatchEvent(new Event('input')); document.getElementById('nameOk').click(); }, v);
+      await sleep(300);
+    };
+    // n번째 플레이리스트 줄에서 k번째 버튼(.main 또는 .act)을 누른다.
+    const pressIn = (n, sel, k = 0) => g.evaluate((n, sel, k) => document.querySelectorAll('#plList li.plRow')[n].querySelectorAll(sel)[k].click(), n, sel, k);
+    await click('btnSaveList');
+    assert.equal(await hidden('nameDialog'), false);
+    await typeName('출근길');
+    assert.equal(await hidden('nameDialog'), true);
+    assert.match(await text('toast'), /'출근길'\(으\)로 저장/);
+    // 하나 빼고 다른 이름으로 저장한 뒤, 같은 이름으로 또 저장하면 한 번 더 물어본다.
+    await g.evaluate(() => document.querySelector('#playlist li[data-i] .act').click()); await sleep(500);
+    await click('btnSaveList'); await typeName('퇴근길');
+    await click('btnSaveList'); await typeName('퇴근길');
+    assert.equal(await hidden('nameDialog'), false);
+    assert.equal(await text('nameOk'), '덮어쓰기');
+    await click('nameOk'); await sleep(300);
+    assert.match(await text('toast'), /덮어썼습니다/);
+    // 불러오면 목록이 바뀌고, 되돌리면 앞의 목록으로 돌아간다.
+    await click('btnLoadList');
+    assert.deepEqual(await names(), ['출근길', '퇴근길']);
+    await pressIn(0, '.main'); await sleep(800);
+    assert.equal(await hidden('plMenu'), true);
+    assert.deepEqual(await rowsOf(), before);
+    await g.evaluate(() => document.querySelector('#toast button').click()); await sleep(800);
+    assert.equal((await rowsOf()).length, before.length - 1);
+    // 점 6개 손잡이를 끌어 순서를 바꾼다. 끄는 동안 줄이 들린다.
+    await click('btnLoadList');
+    const grip = await (await g.$$('#plList li.plRow .grip'))[1].boundingBox();
+    await g.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await g.mouse.down();
+    await g.mouse.move(grip.x + grip.width / 2, grip.y - 70, { steps: 8 }); await sleep(100);
+    assert.equal(await g.$$eval('#plList li.plRow.dragging', l => l.length), 1);
+    await g.mouse.up(); await sleep(300);
+    assert.deepEqual(await names(), ['퇴근길', '출근길']);
+    // 이름 바꾸기: 이미 있는 이름은 받지 않는다.
+    await pressIn(0, '.act', 0); await sleep(200);
+    await typeName('출근길');
+    assert.match(await text('nameError'), /같은 이름/);
+    await typeName('저녁');
+    assert.deepEqual(await names(), ['저녁', '출근길']);
+    // 지우기와 되돌리기
+    await pressIn(0, '.act', 1); await sleep(300);
+    assert.deepEqual(await names(), ['출근길']);
+    await g.evaluate(() => document.querySelector('#toast button').click()); await sleep(600);
+    assert.deepEqual(await names(), ['저녁', '출근길']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(`${DATA}/playlists.json`, 'utf8')).map(p => p.name), ['저녁', '출근길']);
+    await shot('재생목록_불러오기');
+    // 처음 목록으로 돌려놓는다.
+    await pressIn(1, '.main'); await sleep(800);
+    assert.deepEqual(await rowsOf(), before);
+  });
+  await step('도구줄 메뉴와 폴더의 재생 중 표시', async () => {
+    // '재생목록 ▾' 메뉴: 최근 재생목록을 바로 불러온다. 다시 누르면 닫힌다.
+    await click('btnListsMenu');
+    assert.equal(await hidden('listsMenu'), false);
+    assert.deepEqual(await g.$$eval('#recentLists button span', l => l.map(x => x.textContent)), ['출근길', '저녁']);
+    await shot('재생목록_메뉴');
+    await click('btnListsMenu');
+    assert.equal(await hidden('listsMenu'), true);
+    // '추가 ▾' 메뉴를 열고 바깥을 누르면 닫힌다.
+    await click('btnAddMenu');
+    assert.equal(await hidden('addMenu'), false);
+    await g.mouse.click(300, 600); await sleep(200);
+    assert.equal(await hidden('addMenu'), true);
+    // 재생 중인 곡이 든 폴더 줄에만 '재생 중'이 보이고, 들은 만큼이 붙는다.
+    const badges = await g.$$eval('#playlist .nowEq', l => l.filter(x => getComputedStyle(x).display !== 'none').length);
+    assert.equal(badges, 1);
+    assert.match(await g.$eval('#playlist .groupRow.on .sub', e => e.textContent), /\d+%$/);
+    assert.ok(await g.$$eval('#playlist li.nowIn', l => l.length) > 0);
+    await shot('폴더_재생중');
+  });
   await step('색상 테마 4가지와 테두리 없는 전체 화면', async () => {
     const bg = () => g.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
     const ink = () => g.evaluate(() => getComputedStyle(document.body).color);
@@ -659,6 +751,9 @@ async function step(name, fn) {
     assert.equal(await hidden('mini'), false);
     assert.equal(await hidden('player'), true);
     await shot('8_narrow_list');
+    // 좁은 창에서는 목록 머리줄에 '<<'(창을 넓혀 플레이어를 나란히)가 보이고, 아래 재생 바에는 없다.
+    assert.equal(await hidden('btnWiden'), false);
+    assert.equal(await hidden('miniExpand'), true);
     await click('mini'); await sleep(300);
     assert.equal(await hidden('player'), false);
     assert.equal(await hidden('folders'), true);
@@ -714,6 +809,73 @@ async function step(name, fn) {
     assert.ok(!(await heads()).includes('1부') && !(await rowsOf()).includes('맨위 곡'), 'ZIP 줄을 접으면 안의 폴더까지 접힌다');
     await fold('묶음'); await sleep(200);
     assert.ok((await rowsOf()).includes('1부 1번'));
+  });
+  // ---- 태그 편집 ----
+  const mm = await import('music-metadata');
+  const tagsOnDisk = async file => { const m = await mm.parseFile(file); return { ...m.common, pics: (m.common.picture || []).length }; };
+  const rightClick = async name => { const p = await point(name); await g.mouse.click(p.x, p.y, { button: 'right' }); await sleep(150); };
+  const setField = (key, value) => g.evaluate((k, v) => {
+    const input = document.querySelector(`#tagFields [data-key="${k}"]`);
+    if (input.picker) { input.picker.value = '#daa-custom#'; input.picker.dispatchEvent(new Event('change')); }
+    input.value = v; input.dispatchEvent(new Event('input'));
+  }, key, value);
+  const fieldOf = key => g.$eval(`#tagFields [data-key="${key}"]`, e => (e.picker ? 'pick:' + e.picker.options.length : e.value));
+  const saveTags = async () => {
+    await g.evaluate(() => document.getElementById('tagForm').requestSubmit());
+    for (let n = 0; n < 40 && !(await hidden('tagEditor')); n++) await sleep(150);
+    await sleep(400);
+  };
+  const TAG_DIR = `${ROOT}/태그`;
+  await step('태그 편집: 한 곡 (오른쪽 클릭 > 태그 편집)', async () => {
+    fs.mkdirSync(TAG_DIR, { recursive: true });
+    fs.copyFileSync(FIX + 'tone.flac', `${TAG_DIR}/태그 1.flac`);
+    fs.copyFileSync(FIX + 'vbr_art.mp3', `${TAG_DIR}/태그 2.mp3`);
+    await dropAt([TAG_DIR]);
+    for (let n = 0; n < 20 && !(await rowsOf()).includes('태그 2'); n++) await sleep(250);
+    await playRow('태그 2'); // 듣고 있는 곡도 고칠 수 있어야 한다.
+    await rightClick('태그 2');
+    await click('rowTags'); await sleep(600);
+    assert.equal(await hidden('tagEditor'), false);
+    assert.match(await text('tagSub'), /MP3/);
+    await setField('title', '새 제목');
+    await setField('artist', '새 가수');
+    await saveTags();
+    assert.equal(await hidden('tagEditor'), true);
+    assert.match(await text('toast'), /태그를 저장했습니다/);
+    const t = await tagsOnDisk(`${TAG_DIR}/태그 2.mp3`);
+    assert.equal(t.title, '새 제목'); assert.equal(t.artist, '새 가수');
+    assert.ok((await rowsOf()).includes('새 제목'), '목록 제목이 새 태그로');
+    assert.equal(await g.evaluate(() => window.__m.audio.paused), false, '듣던 곡은 계속 재생');
+    await g.evaluate(() => window.Bridge.pause());
+  });
+  await step('태그 편집: 여러 곡 한꺼번에, 트랙 번호, 앨범아트 지우기', async () => {
+    await g.evaluate(() => [...document.querySelectorAll('#playlist li.groupRow')].find(x => x.querySelector('.name').textContent === '태그').querySelector('.main').click());
+    await sleep(150);
+    const p = await headPoint('태그');
+    await g.mouse.click(p.x, p.y, { button: 'right' }); await sleep(150);
+    await click('rowTags');
+    for (let n = 0; n < 30 && (await text('tagSave')) !== '저장'; n++) await sleep(200);
+    assert.match(await text('tagTitle'), /여러 트랙/);
+    assert.match(await fieldOf('artist'), /^pick:/, '곡마다 다른 값은 고르기 목록');
+    await setField('album', '모음 앨범');
+    await shot('tag_editor');
+    await g.evaluate(() => { document.getElementById('tagNumber').checked = true; });
+    await click('tagArtRemove');
+    await saveTags();
+    const a = await tagsOnDisk(`${TAG_DIR}/태그 1.flac`), b = await tagsOnDisk(`${TAG_DIR}/태그 2.mp3`);
+    assert.deepEqual([a.album, b.album], ['모음 앨범', '모음 앨범']);
+    assert.deepEqual([a.track.no, a.track.of, b.track.no, b.track.of], [1, 2, 2, 2]);
+    assert.equal(b.artist, '새 가수', '고르지 않은 칸은 그대로');
+    assert.equal(a.pics + b.pics, 0, '앨범아트 지움');
+    const dur = (await mm.parseFile(`${TAG_DIR}/태그 1.flac`)).format.duration;
+    assert.ok(dur > 1, '소리는 그대로');
+  });
+  await step('태그 편집: ZIP 안의 곡은 고치지 않는다', async () => {
+    await selectRow('1부 1번');
+    await rightClick('1부 1번');
+    await click('rowTags'); await sleep(300);
+    assert.equal(await hidden('tagEditor'), true);
+    assert.match(await text('toast'), /ZIP 안의 곡은 태그를 고칠 수 없습니다/);
   });
   await step('앱 오류 없음', async () => {
     assert.deepEqual(app.errors, []);

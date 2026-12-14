@@ -6,19 +6,30 @@ const path = require('path');
 
 const FROM = path.resolve(__dirname, '../../music_apk/www');
 const TO = path.resolve(__dirname, '../www');
-const read = f => fs.readFileSync(path.join(FROM, f), 'utf8');
+// 깃 설정에 따라 폰 파일이 CRLF로 바뀌어 있을 수 있어서 LF로 맞춘다.
+const DRY = !!process.env.PORT_DRY, misses = [];
+const read = f => fs.readFileSync(path.join(FROM, f), 'utf8').replace(/\r\n/g, '\n');
 
 function patcher(text) {
-  const need = (found, what) => { if (found < 0) throw new Error('고칠 자리를 찾지 못했습니다: ' + what); return found; };
+  // PORT_DRY=1이면 멈추지 않고 못 찾은 자리를 모두 보여 준 뒤 파일은 쓰지 않는다.
+  const need = (found, what) => {
+    if (found >= 0) return found;
+    if (!DRY) throw new Error('고칠 자리를 찾지 못했습니다: ' + what);
+    misses.push(String(what).slice(0, 160));
+    return null;
+  };
   return {
     put(a, b) {
-      need(text.indexOf(a), a);
+      if (need(text.indexOf(a), a) == null) return this;
       text = text.replace(a, () => b);
       return this;
     },
     // from부터 until 바로 앞까지를 지우고 그 자리에 b를 넣는다.
     cut(from, until, b = '') {
-      const start = need(text.indexOf(from), from), end = need(text.indexOf(until, start), until);
+      const start = need(text.indexOf(from), from);
+      if (start == null) return this;
+      const end = need(text.indexOf(until, start), until);
+      if (end == null) return this;
       text = text.slice(0, start) + b + text.slice(end);
       return this;
     },
@@ -31,6 +42,17 @@ const DISC = w => `<circle cx="12" cy="12" r="9" fill="none" stroke="currentColo
 
 const ICON_PIN = '<svg viewBox="0 0 24 24"><path d="M9 3.5h6M10 3.5v6L6.5 13.5h11L14 9.5v-6M12 13.5v7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_MINI = '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="11.5" y="11.5" width="6.5" height="5" rx="1" fill="currentColor"/></svg>';
+const TB = {
+  plus: '<path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  save: '<path d="M12 4v10m0 0-4-4m4 4 4-4M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  sort: '<path d="M4 6h9M4 12h6M4 18h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17.5 5v14m0 0-3-3m3 3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  clear: '<path d="M4 6h11M4 11h11M4 16h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m14.5 14.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  caret: '<path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  file: '<path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M14 3v5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+  folder: '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.7c.7 0 1.3.3 1.8.8l1 1.2h6.5A2.5 2.5 0 0 1 21 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+};
+const tb = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${TB[k]}</svg>`;
+const PLAYLIST_ICON = '<svg viewBox="0 0 24 24"><path d="M3 6h12M3 11h12M3 16h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15 12.5 21.5 16 15 19.5z" fill="currentColor"/></svg>';
 const ICON_CLOSE = '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 
 // ---- 화면 구조 ----
@@ -89,6 +111,7 @@ const html = patcher(source)
     <span class="spacer"></span>
     ${searchIcon}
     ${settingsIcon}
+    <button id="btnWiden" class="icon" aria-label="플레이어 펼치기 (P)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4v16" stroke="currentColor" stroke-width="2"/><path d="m16 9-3 3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </header>
   <div id="searchBar" class="searchBar" hidden>
     <input id="searchInput" type="search" placeholder="곡, 앨범, 아티스트, 파일 이름" autocomplete="off" enterkeyhint="search">
@@ -97,10 +120,11 @@ const html = patcher(source)
   <div id="listTools" class="listTools" hidden>
     <span id="listInfo" class="sub"></span>
     <span class="spacer"></span>
-    <button id="btnAddFiles" class="pill">파일 추가</button>
-    <button id="btnAddFolder" class="pill">폴더 추가</button>
-    <button id="btnSortList" class="pill">이름순 정렬</button>
-    <button id="btnClearList" class="pill">비우기</button>
+    <button id="btnAddMenu" class="tbBtn" aria-haspopup="menu" title="파일이나 폴더 추가">${tb('plus')}<span>추가</span>${tb('caret')}</button>
+    <button id="btnListsMenu" class="tbBtn" aria-haspopup="menu" title="재생목록 저장, 불러오기">${PLAYLIST_ICON}<span>재생목록</span>${tb('caret')}</button>
+    <span class="tbDiv" aria-hidden="true"></span>
+    <button id="btnSortList" class="tbBtn ic" aria-label="이름순 정렬">${tb('sort')}</button>
+    <button id="btnClearList" class="tbBtn ic danger" aria-label="목록 비우기">${tb('clear')}</button>
   </div>
   <div id="addStatus" class="addStatus" hidden></div>
   <ul id="playlist" class="list" hidden></ul>
@@ -111,6 +135,7 @@ const html = patcher(source)
     <div class="listEmptyActions">
       <button id="btnAddFiles2" class="cta">파일 추가</button>
       <button id="btnAddFolder2" class="cta ghost">폴더 추가</button>
+      <button id="btnLoadList2" class="cta ghost" hidden>재생목록 불러오기</button>
     </div>
   </div>
   `)
@@ -122,8 +147,31 @@ const html = patcher(source)
 <div id="rowMenu" class="rowMenu" role="menu" hidden>
   <button id="rowPlay">재생</button>
   <button id="rowInfo">자세히 보기</button>
+  <button id="rowTags">태그 편집</button>
   <button id="rowReveal">파일 위치 열기</button>
   <button id="rowRemove" class="danger">목록에서 빼기</button>
+</div>
+
+<div id="addMenu" class="rowMenu tbMenu" role="menu" hidden>
+  <button id="btnAddFiles">${tb('file')}<span>파일 추가</span><small>Ctrl+O</small></button>
+  <button id="btnAddFolder">${tb('folder')}<span>폴더 추가</span></button>
+</div>
+<div id="listsMenu" class="rowMenu tbMenu" role="menu" hidden>
+  <button id="btnSaveList">${tb('save')}<span>지금 목록 저장</span><small>Ctrl+S</small></button>
+  <button id="btnLoadList">${PLAYLIST_ICON}<span>불러오기…</span><small>Ctrl+L</small></button>
+  <div id="recentBox" hidden><hr><div class="tbCap">최근</div><div id="recentLists"></div></div>
+</div>
+
+<!-- 저장한 재생목록 불러오기 -->
+<div id="plMenu" class="dim bottom" hidden>
+  <div class="infoPanel plPanel" role="dialog" aria-label="저장한 재생목록">
+    <div class="infoHead">
+      <span class="tile playlist">${PLAYLIST_ICON}</span>
+      <div class="text"><div class="name">저장한 재생목록</div><div id="plSub" class="sub ellipsis"></div></div>
+      <button id="plClose" class="act" aria-label="닫기">${ICON_CLOSE}</button>
+    </div>
+    <ul id="plList" class="list noRail"></ul>
+  </div>
 </div>
 
 <!-- 플레이어 화면 -->`)
@@ -131,11 +179,12 @@ const html = patcher(source)
   </div>`, `<span id="sleepLabel">취침</span></button>
     <label class="vol" title="음량 (위/아래 화살표)"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="volume" class="seek thin" type="range" min="0" max="100" value="100" aria-label="음량"></label>
   </div>`)
-  .put(NOTE('1.7'), DISC('1.4'))
-  .cut('<span class="spacer"></span>\n    <button id="btnFiles"', '<button id="btnMarks"', `<button id="btnFold" class="icon" aria-label="플레이어 접기 (P)"><svg viewBox="0 0 24 24"><path d="m6 5 7 7-7 7M13 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  // 재생 화면의 빈 앨범아트 자리: 폰의 음표 대신 PC는 원판 그림을 쓴다.
+  .put(/<div class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true">([\s\S]*?)<\/svg>/.exec(source)[1], DISC('1.4'))
+  .cut('<span class="spacer"></span>\n    <button id="btnFiles"', '<button id="btnMarks"', `<button id="btnFold" class="icon" aria-label="플레이어 접기 (P)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4v16" stroke="currentColor" stroke-width="2"/><path d="m13 9 3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <span class="spacer"></span>
     `)
-  .put('<button id="miniPlay"', `<button id="miniExpand" class="icon" aria-label="플레이어 펼치기 (P)"><svg viewBox="0 0 24 24"><path d="m18 5-7 7 7 7M11 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  .put('<button id="miniPlay"', `<button id="miniExpand" class="icon" aria-label="플레이어 펼치기 (P)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4v16" stroke="currentColor" stroke-width="2"/><path d="m16 9-3 3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button id="miniPlay"`)
   .put('aria-label="폴더 전체 위치"', 'aria-label="재생목록 전체 위치"')
   .put('    <button id="btnPlayAll" class="pill" hidden>이어듣기</button>\n', '')
@@ -148,8 +197,8 @@ const html = patcher(source)
 
     <h2 class="sec">키보드</h2>
     <div class="panel">
-      <p class="setNote first">Space: 재생/정지<br>Enter: 고른 곡 재생<br>Delete: 고른 곡을 목록에서 빼기<br>Ctrl + A: 전체 선택<br>Ctrl + O: 파일 추가<br>← →: 뒤로/앞으로 건너뛰기<br>Ctrl + ← →: 이전/다음 곡<br>↑ ↓: 음량<br>B: 북마크 추가<br>S: 재생 속도 변경<br>P: 플레이어 접기/펼치기<br>Ctrl + F: 목록 검색<br>Esc: 뒤로 가기<br>키보드의 미디어 키도 사용할 수 있습니다.</p>`)
-  .put('<button id="exportShare" class="cta ghost">공유하기</button>', '<button id="exportShare" class="cta ghost">복사하기</button>')
+      <p class="setNote first">Space: 재생/정지<br>Enter: 고른 곡 재생<br>Delete: 고른 곡을 목록에서 빼기<br>Ctrl + A: 전체 선택<br>Ctrl + O: 파일 추가<br>Ctrl + S: 지금 목록을 재생목록으로 저장<br>Ctrl + L: 저장한 재생목록 불러오기<br>← →: 뒤로/앞으로 건너뛰기<br>Ctrl + ← →: 이전/다음 곡<br>↑ ↓: 음량<br>B: 북마크 추가<br>S: 재생 속도 변경<br>P: 플레이어 접기/펼치기<br>Ctrl + F: 목록 검색<br>Esc: 뒤로 가기<br>키보드의 미디어 키도 사용할 수 있습니다.</p>`)
+  .put('<button id="exportShare" class="cta ghost">텍스트 공유</button>', '<button id="exportShare" class="cta ghost">텍스트 복사</button>')
   .put('<button id="excerptShare" class="cta ghost">공유하기</button>', '<button id="excerptShare" class="cta ghost">이미지 복사</button>')
   .put('<div id="busy" class="dim" hidden><p>불러오는 중…</p></div>\n', '')
   .put('<script src="libutil.js"></script>\n', '')
@@ -157,11 +206,17 @@ const html = patcher(source)
 
 // ---- 동작 ----
 const app = patcher(read('app.js'))
-  .put('let browsing = null, folder = null,', 'let folder = null,')
-  .put('let storeMode = false, sheetColl = null, systemFontLoaded = false;', 'let systemFontLoaded = false;')
+  // browsing(보고 있는 폴더)은 PC에 없지만 폰 코드가 곳곳에서 확인하므로 늘 null로 둔다.
+  .put('let storeMode = false, sheetColl = null, systemFontLoaded = false;', `let sheetColl = null, systemFontLoaded = false;
+  // 폰의 탐색·라이브러리 부분에서 선언하던 값. 그 부분은 잘라 내지만 남은 코드가 읽는다.
+  let nowArtist = '', libTab = 'folder', libTagEdit = false, uiReady = false;`)
   .put('let speed = 1, busyTimer = 0, toastTimer = 0,', 'let speed = 1, toastTimer = 0,')
   // 넓은 창에서는 왼쪽에 목록, 오른쪽에 플레이어를 함께 둔다.
-  .put(`function show(id) { for (const s of ['folders', 'player', 'sheet', 'settings']) $(s).hidden = s !== id; }`,
+  .put(`function show(id) {
+    if (id === 'player') rememberReturn();
+    for (const s of ['folders', 'player', 'sheet', 'settings']) $(s).hidden = s !== id;
+    rememberUi();
+  }`,
     `const wideMq = matchMedia('(min-width: 860px)');
   const isWide = () => wideMq.matches;
   let leftScreen = 'folders';
@@ -171,49 +226,78 @@ const app = patcher(read('app.js'))
     for (const s of ['folders', 'player', 'sheet', 'settings']) $(s).hidden = s !== shown;
   }
   wideMq.addEventListener('change', () => show(leftScreen));`)
-  .put(`  const pathText = f => (f.crumbs || []).map(c => c.name).join(' › ');\n`, '')
+  // 보던 화면 기억은 플립 폰이 화면을 다시 만들 때를 위한 것이라 PC는 쓰지 않는다.
+  .cut('  // ---- 보던 화면 기억 ----', '  function setSeek(')
   .put(`settingsFrom = $('player').hidden ? 'folders' : 'player';`, `if (!$('settings').hidden) return; // 넓은 창에서는 설정이 열린 채로 톱니바퀴를 또 누를 수 있다.
     settingsFrom = isWide() ? leftScreen : $('player').hidden ? 'folders' : 'player';`)
   // 재생 표시. 앨범 태그가 없으면 곡이 들어 있는 폴더 이름을 보여 준다.
-  .put(`$('trackAlbum').textContent = folder.name;`, `$('trackAlbum').textContent = t.place;`)
+  .put(`$('trackAlbum').textContent = t.artist || '';`, `$('trackAlbum').textContent = t.artist || t.place || '';`)
   .put(`    B.getArt(t.uri).catch(() => null).then(url => { if (token === artToken) setArt(url); });
     tagsOf(t.uri).then(info => {
-      const album = info && info.tags.find(x => x.label === '앨범');
-      if (token === artToken && album) $('trackAlbum').textContent = album.value;
+      const tag = label => { const x = info && info.tags.find(y => y.label === label); return x && x.value ? x.value : ''; };
+      if (token === artToken) {
+        $('trackAlbum').textContent = tag('아티스트') || t.artist || '';
+        nowArtist = tag('아티스트') || t.artist || '';
+        renderMini();
+      }
+      tagLog(t.uri, info);
     });`, `    const art = B.getArt(t.uri).catch(() => null);
     art.then(url => { if (token === artToken) setArt(url); });
     tagsOf(t.uri).then(async info => {
-      const album = info && info.tags.find(x => x.label === '앨범');
-      if (token === artToken && album) $('trackAlbum').textContent = album.value;
-      if (token === artToken) B.setMeta(t.title, album ? album.value : t.place, await art);
+      const tag = label => { const x = info && info.tags.find(y => y.label === label); return x && x.value ? x.value : ''; };
+      if (token !== artToken) return;
+      // 아티스트가 없으면 앨범, 그것도 없으면 들어 있는 폴더 이름을 보여 준다.
+      $('trackAlbum').textContent = tag('아티스트') || t.artist || tag('앨범') || t.place || '';
+      nowArtist = tag('아티스트') || t.artist || '';
+      renderMini();
+      B.setMeta(t.title, tag('앨범') || t.place, await art);
     });`)
-  .put(`$('miniFolder').textContent = folder.name;`, `$('miniFolder').textContent = t.place;`)
+  .put(`$('miniFolder').textContent = nowArtist || (folder.virtual ? dirName : folder.name) || folder.name;`, `$('miniFolder').textContent = nowArtist || t.place || folder.name;`)
   .put(`  function renderMini() {\n`, `  function renderMini() {\n    renderCompact();\n`)
   // 폴더 탐색과 라이브러리는 PC에서 쓰지 않는다.
   .cut('  // ---- 폴더 즐겨찾기 ----', '  function fmtSize(n) {', `  function closeSheet() { show(isWide() ? 'folders' : 'player'); }\n`)
   .cut('  async function browse(path) {', '  function renderMini() {')
+  // 북마크 들여오기가 원래 폴더를 확인할 때 쓴다. PC는 '불러오는 중' 창이 없다.
+  .cut('  // 폴더를 읽는 동안 오래 걸리면', '  function renderMini() {', `  const listDir = path => B.listDir(path);\n`)
+  // 폴더를 통째로 골라 태그를 고치는 것은 폰의 폴더 탐색용이다. PC는 재생목록에서 고른 곡을 고친다.
+  .cut('  async function editFolderTags(item) {', '  async function openTagEditor(')
+  // 파일 관리(길게 누르기, 삭제, 이름 바꾸기)는 빼고 태그 편집만 남긴다. PC는 쓰기 권한을 따로 받지 않는다.
+  .cut('  // ---- 파일 관리 (길게 누르기) ----', '  // ---- 태그 편집 ----', `  const canManage = true;
+  const writable = (path, op) => op();
+`)
+  // 태그를 저장한 뒤 재생목록의 제목·앨범아트를 새로 읽는다.
+  .cut(`    if (!$('folders').hidden && browsing && libTab === 'folder') renderBrowser();`, `\n  };`, `    refreshTagged(job.tracks);`)
   .cut('  async function disconnect(d) {', '  // 위치 저장은 재생 서비스가')
-  .cut('  // ---- 라이브러리: 곡, 앨범', '  async function openFolder(f,')
+  .cut('  // ---- 라이브러리: 트랙, 앨범', '  async function openFolder(f,')
   .put(`    folder = f;
     index = startIndex`, `    folder = f;
     document.body.classList.add('hasTrack');
     index = startIndex`)
   .put(`    save('lastFolder', f.path);\n`, '')
-  .cut('  const sameTrack = ', '  function trackIndexOf(m) {', `  // 폰 앱과 PC는 폴더 위치가 달라서, 곡 이름이 같고 들어 있는 폴더 이름도 같으면 같은 곡으로 본다.
+  .cut('  const sameTrack = ', '  function trackIndexOf(m, g = folder) {', `  // 폰 앱과 PC는 폴더 위치가 달라서, 곡 이름이 같고 들어 있는 폴더 이름도 같으면 같은 곡으로 본다.
   const folderName = p => shortPath(p).split('/').pop();
   const sameTrack = (t, m) => t.uri === m.uri || (t.title === m.title && !!t.dir && (shortPath(t.dir) === shortPath(m.folder) || t.place === folderName(m.label || m.folder)));
   const belongsTo = (m, f) => f.tracks.some(t => sameTrack(t, m));
 `)
+  // 자세히 보기의 태그 편집: ZIP 안의 곡은 고칠 수 없다. '폴더 전체'는 재생목록에서 같은 폴더에 든 곡들이다.
+  .put(`  const tagEditable = t => canManage && /^(\\/|file:|content:\\/\\/com\\.android\\.externalstorage\\.documents\\/)/.test(t.uri);`,
+    `  const tagEditable = t => !!t && String(t.uri).startsWith('file:');`)
+  .cut('  function tagGroup(t) {', '  let infoTrack = null;', `  function tagGroup(t) {
+    const tracks = folder ? folder.tracks.filter(x => x.dir === t.dir && tagEditable(x)) : [];
+    return tracks.length ? { name: t.place, tracks } : null;
+  }
+`)
+  .put(`  $('infoAddPl').onclick = () => { const t = infoTrack; if (!t) return; closeInfo(); addToPlaylist([snapTrack(t, sourceOf(t))]); };\n`, `  $('infoAddPl').hidden = true;\n`)
   // 저장은 위치를 사용자가 고른다.
   .put(`.replace(/^primary:/, '');`, `.replace(/^primary:/, '').replace(/^[A-Za-z]:\\/?/, '');`)
   .put(`const SCOPES = [['here', '이 폴더'], ['tree', '하위 폴더 포함'], ['all', '모든 폴더']];`, `const SCOPES = [['here', '재생목록'], ['all', '전체']];`)
   .cut('  function inScope(m, base, scope) {', '  function groupLabel(folderPath) {', `  const inScope = (m, base, scope) => scope === 'all' || belongsTo(m, base);\n`)
-  .put(`  $('btnExport').onclick = () => openExport({ path: folder.path, name: folder.name, virtual: folder.virtual, tracks: folder.tracks }, 'here');
-  $('btnExportFolder').onclick = () => openExport({ path: browsing.path, name: browsing.name }, 'tree');
+  .put(`  $('btnExport').onclick = () => { const g = marksScope(); openExport({ path: g.path, name: g.name, virtual: g.virtual, tracks: g.tracks }, 'here'); };
+  $('btnExportFolder').onclick = () => openExport({ path: browsing.path, name: browsing.name }, 'here');
 `, `  $('btnExport').onclick = () => openExport(folder, 'here');\n`)
   .put(`      const r = await B.saveText(exportFileName(), exporting.text);
       $('exportMenu').hidden = true;
-      toast('Download 폴더에 저장했습니다.');
+      toast(SAVED_TEXT);
       lastExport = r.path;`, `      const r = await B.saveText(exportFileName(), exporting.text);
       if (r.cancelled) return;
       $('exportMenu').hidden = true;
@@ -223,14 +307,14 @@ const app = patcher(read('app.js'))
     `$('exportShare').onclick = () => { B.shareText('', exporting.text).then(() => toast('클립보드에 복사했습니다.'), () => toast('복사하지 못했습니다.')); };`)
   .put(`      await B.saveImage(excerptName(), excerptData());
       $('excerptMenu').hidden = true;
-      toast('갤러리의 DAA 앨범에 저장했습니다.');`, `      const r = await B.saveImage(excerptName(), excerptData());
+      toast(isIOS ? '사진 앱에 저장했습니다.' : '갤러리의 DAA 앨범에 저장했습니다.');`, `      const r = await B.saveImage(excerptName(), excerptData());
       if (r.cancelled) return;
       $('excerptMenu').hidden = true;
       savedToast(r.path);`)
   .put(`$('excerptShare').onclick = () => { B.shareFile(excerptName(), 'image/jpeg', { data: excerptData() }).catch(() => toast('공유하지 못했습니다.')); };`,
     `$('excerptShare').onclick = () => { B.copyImage(excerptData()).then(() => toast('이미지를 클립보드에 복사했습니다.'), () => toast('복사하지 못했습니다.')); };`)
   .put(`      await B.saveText(backupName(), await backupText());
-      toast('Download 폴더에 저장했습니다.');`, `      const r = await B.saveText(backupName(), await backupText());
+      toast(SAVED_TEXT);`, `      const r = await B.saveText(backupName(), await backupText());
       if (!r.cancelled) savedToast(r.path);`)
   .put(`  $('btnBackupShare').onclick = async () => {
     if (!marks().length) { toast('저장된 북마크가 없습니다.'); return; }
@@ -240,25 +324,29 @@ const app = patcher(read('app.js'))
   // 북마크 들여오기: 폴더 표시가 없는 파일은 지금 듣는 곡의 폴더로 들어온다.
   .put(`fromText(text, folder && folder.path)`, `fromText(text, track() && track().dir)`)
   .put(`      if (browsing && !$('folders').hidden) renderBrowser();\n`, '')
-  .put(`해당 폴더의 곡을 연 뒤 들여와 주세요.`, `해당 폴더의 곡을 재생한 뒤 들여와 주세요.`)
+  .put(`해당 폴더의 트랙을 연 뒤 들여와 주세요.`, `해당 폴더의 트랙을 재생한 뒤 들여와 주세요.`)
   // 시트는 북마크 리스트만 남는다.
-  .cut(`    $('btnExport').hidden = $('btnImportSheet').hidden = $('btnPlayAll').hidden = true;`, '    const list = folderMarks();', `    $('btnExport').hidden = $('btnImportSheet').hidden = true;
+  .cut(`    $('btnExport').hidden = $('btnImportSheet').hidden = $('btnPlayAll').hidden = $('btnAddAll').hidden = $('btnCollMarks').hidden = $('btnCollMenu').hidden = true;`, '    const list = folderMarks();', `    $('btnExport').hidden = $('btnImportSheet').hidden = true;
     $('sheetTitle').textContent = '북마크 리스트';
     $('sheetPath').textContent = '';
 `)
-  .put(`    track: '<svg viewBox="0 0 24 24">${NOTE('1.9')}</svg>',`, `    track: '<svg viewBox="0 0 24 24">${DISC('1.9')}</svg>',`)
+  .put("    track: `<svg viewBox=\"0 0 24 24\"><path d=\"${NOTE}\" fill=\"currentColor\"/></svg>`,", `    track: '<svg viewBox="0 0 24 24">${DISC('1.9')}</svg>',`)
+  // 홈 화면 위젯은 폰에만 있다.
+  .put(`  document.addEventListener('visibilitychange', () => { if (!document.hidden && uiReady) takeWidget(); });
+  window.addEventListener('daaLaunch', () => { if (uiReady) takeWidget(); });
+`, '')
   // 조작
   .put(`  $('btnUp').onclick = () => { if (browsing && browsing.parent != null) browse(browsing.parent); };
   $('btnResume').onclick = () => openFolder(browsing, undefined, undefined, true);
 `, '')
   .put(`$('mini').onclick = () => show('player');`, `$('mini').onclick = openPlayer;`)
   .put(`if (dir === 'y' && dy < -30) show('player');`, `if (dir === 'y' && dy < -30) openPlayer();`)
-  .put(`  B.onZipBusy(() => { busyTimer = setTimeout(() => { $('busy').hidden = false; }, 250); });\n`, '')
+  .cut(`  B.onZipBusy(() => {`, `  // 배속 창:`)
   .put(`$('btnBack').onclick = () => toList();`, `$('btnBack').onclick = () => show('folders');`)
-  .put(`  $('btnPlayAll').onclick = () => openFolder(sheetColl, undefined, undefined, true);
-  $('btnFiles').onclick = () => openSheet('files');
-`, '')
+  .cut(`  $('btnPlayAll').onclick = `, `  $('btnMarks').onclick = `)
   .put(`  $('btnFavs').onclick = () => openSheet('favs');\n`, '')
+  // 폰의 재생목록(여러 개) 메뉴는 PC에 없다.
+  .cut(`  $('btnCollMenu').onclick = () => {`, `\n\n  // ---- 오른쪽 스크롤바 ----`)
   .put(`  function hideBusy() { clearTimeout(busyTimer); $('busy').hidden = true; }`, `  function savedToast(file) { toast('저장했습니다.', '폴더 열기', () => B.showInFolder(file)); }`)
   .put(`    hideBusy();\n  }
   function realPath`, `  }
@@ -276,10 +364,17 @@ const app = patcher(read('app.js'))
       const reset = () => { $('player').style.transform = ''; };`)
   .put(`() => { toList().finally(reset); }`, `() => { show('folders'); reset(); }`)
   .put(`      if (!cancelled && (dy < -90 || vy < -0.7)) { reset(); openSheet('files'); return; }\n`, '')
-  .cut(`  swipeBack('folders',`, `  swipeBack('sheet',`)
-  // 재생 상태
+  // 목록 화면 좌우 밀기(탭 넘기기, 달 넘기기)와 당겨서 새로고침은 라이브러리용이라 뺀다.
+  .cut(`  // 목록 화면을 좌우로 밀면 탭을 차례로 바꾼다. 끝에서`, `  swipeBack('sheet',`)
+  // 재생 상태: 재생 기록은 PC에 없다.
+  .put(`    logListen();\n`, '')
+  // 폴더 탐색 줄의 진행률은 PC에 없다.
+  .put(`    liveDirRows();\n`, '')
+  .put(`    paintCollHeader();\n    if (browsing && browsing.path === folder.path)`, `    paintCollHeader();\n    paintGroupHeads();\n    if (browsing && browsing.path === folder.path)`)
   .put(`      if (!$('sheet').hidden && sheetMode === 'files') renderSheet();
+      if (!$('sheet').hidden && sheetMode === 'coll') markPlaying($('sheetList'));
       if (!$('folders').hidden && browsing) renderBrowser();
+      shelfMarkPlaying();
 `, `      markRows();
       const now = $('playlist').querySelector('li.on');
       if (now) now.scrollIntoView({ block: 'nearest' });
@@ -287,7 +382,7 @@ const app = patcher(read('app.js'))
   // 안드로이드 뒤로 버튼 자리에 PC 조작과 재생목록을 넣는다.
   .put(/  \/\/ 안드로이드 뒤로가기 버튼[\s\S]*?nativeApp\.minimizeApp\(\);\n  \}\);\n/.exec(read('app.js'))[0], fs.readFileSync(path.join(__dirname, 'pc-part.js'), 'utf8'))
   // 시작: 지난 재생목록을 불러와 듣던 곡과 위치를 잡아 둔다.
-  .cut('  async function start() {', '})();', `  async function start() {
+  .cut('  async function start(restored) {', '})();', `  async function start() {
     migrateZipUris();
     playlist.tracks = groupedOrder(await B.loadPlaylist().catch(() => []));
     if (playlist.tracks.length) await openFolder(playlist);
@@ -300,9 +395,16 @@ const app = patcher(read('app.js'))
   .text();
 
 // ---- 복사 ----
+if (DRY) {
+  for (const m of misses) console.log('못 찾음:', m.split('\n').join('⏎'));
+  console.log(misses.length ? `고칠 자리 ${misses.length}곳` : '모두 찾음');
+  process.exit(misses.length ? 1 : 0);
+}
 fs.mkdirSync(TO, { recursive: true });
 fs.writeFileSync(path.join(TO, 'index.html'), html);
 fs.writeFileSync(path.join(TO, 'app.js'), app);
 for (const f of ['style.css', 'theme.css', 'gestures.js']) fs.copyFileSync(path.join(FROM, f), path.join(TO, f));
+// 북마크 이미지 글꼴(Pretendard, 리디바탕)
+fs.cpSync(path.join(FROM, 'fonts'), path.join(TO, 'fonts'), { recursive: true });
 fs.rmSync(path.join(TO, 'libutil.js'), { force: true });
 console.log('완료');

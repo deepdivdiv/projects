@@ -1,7 +1,7 @@
 {
   "name": "div-audio-pc",
   "productName": "DIV AUDIO APP",
-  "version": "1.6.7",
+  "version": "1.7.0",
   "description": "DIV AUDIO APP for Windows",
   "main": "main.js",
   "private": true,
@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "iconv-lite": "^0.7.3",
-    "music-metadata": "^12.3.5"
+    "music-metadata": "^12.3.5",
+    "taglib-wasm": "2.5.1"
   },
   "devDependencies": {
     "electron": "^45.2.3",

@@ -192,3 +192,53 @@ body.cpEmpty .cpBtn, body.cpEmpty #cpSeek { opacity: .35; pointer-events: none; 
 body.cpMode .toast { left: 50%; bottom: 8px; z-index: 950; max-width: calc(100% - 24px); padding: 6px 12px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.cpMode .dropFrame { z-index: 960; }
 body.cpMode .dropFrame span { margin-bottom: 10px; }
+
+/* 플레이리스트 불러오기 창 */
+.plPanel { height: min(620px, 86vh); }
+.plPanel .list { margin-top: 10px; }
+.plPanel .list li.on .name { color: var(--highlight); }
+.listEmptyActions .cta[hidden] { display: none; }
+
+/* 목록 도구줄: [＋ 추가 ▾] [재생목록 ▾] │ 정렬 비우기. 아래에 선을 그어 목록과 나눈다. */
+.listTools { flex-wrap: nowrap; gap: 6px; margin-top: 8px; padding-bottom: 10px; border-bottom: 1px solid rgba(var(--ink),.12); }
+.listTools > .sub { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tbBtn { flex: none; display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 9px; border-radius: 10px; font-size: 12.5px; font-weight: 600; white-space: nowrap; color: var(--fg); background: rgba(var(--ink),.08); box-shadow: inset 0 0 0 1px rgba(var(--ink),.14); }
+.tbBtn:hover, .tbBtn.open { background: rgba(var(--ink),.18); }
+.tbBtn svg { width: 16px; height: 16px; flex: none; }
+.tbBtn svg:last-child:not(:first-child) { width: 13px; height: 13px; margin-left: -2px; opacity: .7; }
+.tbBtn.ic { width: 32px; padding: 0; justify-content: center; background: none; box-shadow: none; }
+.tbBtn.ic:hover { background: rgba(var(--ink),.12); }
+.tbBtn.danger:hover { color: var(--danger); }
+.tbDiv { flex: none; width: 1px; height: 20px; margin: 0 2px; background: rgba(var(--ink),.2); }
+.tbMenu { min-width: 214px; }
+.tbMenu button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; font-size: 13px; }
+.tbMenu button svg { width: 16px; height: 16px; flex: none; }
+.tbMenu button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbMenu small { flex: none; font-size: 11px; color: var(--dim); }
+.tbMenu button.recent { padding-left: 36px; }
+.tbMenu hr { border: 0; height: 1px; margin: 5px 4px; background: rgba(var(--ink),.12); }
+.tbCap { padding: 2px 10px 4px; font-size: 11px; color: var(--dim); }
+
+/* 폴더 묶음: 폴더 사이에 선을 긋는다. 재생 중인 폴더는 왼쪽에 강조색 막대, 안의 줄은 옅은 막대. */
+#playlist .groupRow:not(.subGroup), #playlist > li[data-i]:not(.inGroup) { margin-top: 8px; padding-top: 8px; border-radius: 0; border-top: 1px solid rgba(var(--ink),.16); }
+#playlist > li:first-child { margin-top: 0 !important; padding-top: 0 !important; border-top: 0 !important; }
+/* 재생 중인 폴더(시안 B): 폴더 아이콘 자리가 강조색 동그라미 속 막대 세 개가 되고, 이름은 강조색, 아랫줄 앞에 '재생 중 ·' */
+.nowEq { display: none; }
+#playlist .groupRow.on:not(.subGroup) .tile { width: 28px; height: 28px; margin: -1px; border-radius: 50%; background: var(--highlight); color: #1a1a1a; }
+#playlist .groupRow.on:not(.subGroup) .tile > svg { display: none; }
+#playlist .groupRow.on:not(.subGroup) .nowEq { display: grid; place-items: center; }
+.nowEq svg { width: 13px; height: 13px; }
+.nowEq rect { fill: currentColor; transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(.55); }
+html.isPlaying .nowEq rect { animation: 1.4s ease-in-out infinite; }
+html.isPlaying .nowEq .eq1 { animation-name: eqWave1; }
+html.isPlaying .nowEq .eq2 { animation-name: eqWave2; }
+html.isPlaying .nowEq .eq3 { animation-name: eqWave3; }
+#playlist .groupRow.on:not(.subGroup) .name { color: var(--highlight); }
+#playlist .groupRow.on:not(.subGroup) .sub::before { content: '재생 중 · '; color: var(--highlight); font-weight: 700; }
+#playlist .groupRow .gpBar { display: block; max-width: 260px; height: 3px; margin-top: 6px; }
+#playlist .groupRow .gpBar.done i { background: rgba(var(--ink),.45); }
+#playlist .groupRow.subGroup .gpBar { display: none; }
+
+/* 좁은 창: 목록 머리줄(검색·설정 옆)의 '<<'로 창을 넓혀 플레이어를 나란히 연다. 아래 재생 바에는 두지 않는다. */
+#btnWiden { display: none; }
+@media (max-width: 859.98px) { body.hasTrack #btnWiden { display: grid; } }

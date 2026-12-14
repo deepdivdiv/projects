@@ -3,9 +3,16 @@
   const B = window.Bridge;
   const PLAY = 'M7 4l13 8-13 8z', PAUSE = 'M6 4h4.5v16H6zM13.5 4H18v16h-4.5z';
 
-  let folder = null, index = 0, position = 0, duration = 0, playing = false;
-  const SPEEDS = [1, 1.25, 1.5, 1.75, 2];
-  let systemFontLoaded = false;
+  let browsing = null, folder = null, index = 0, position = 0, duration = 0, playing = false;
+  // 버튼을 누르면 이 단계로 넘기고, 좌우로 밀면 0.05씩 세밀하게 바꾼다.
+  const SPEEDS = [1, 1.25, 1.5, 1.75, 2], SPEED_MIN = 0.5, SPEED_MAX = 2, SPEED_STEP = 0.05;
+  const roundSpeed = v => Math.round(v * 100) / 100;
+  const speedText = v => roundSpeed(v) + "x";
+  const isIOS = !!(window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'ios');
+  const SAVED_TEXT = B.web ? '저장했습니다.' : isIOS ?'파일 앱 > DIV AUDIO APP > 내보내기에 저장했습니다.' : 'Download 폴더에 저장했습니다.';
+  let sheetColl = null, systemFontLoaded = false;
+  // 폰의 탐색·라이브러리 부분에서 선언하던 값. 그 부분은 잘라 내지만 남은 코드가 읽는다.
+  let nowArtist = '', libTab = 'folder', libTagEdit = false, uiReady = false;
   let speed = 1, toastTimer = 0, infoToken = null, lastExport = null;
   let dragging = false, sheetMode = null, editing = null, artToken = 0, currentArt = null;
   let sleepUntil = 0, sleepEnd = false;
@@ -53,6 +60,18 @@
     for (const s of ['folders', 'player', 'sheet', 'settings']) $(s).hidden = s !== shown;
   }
   wideMq.addEventListener('change', () => show(leftScreen));
+  // 재생 화면에 들어오기 직전에 보던 목록. 재생 화면에서 나가면 그 목록으로 돌아간다.
+  // 재생 화면에서 연 파일·북마크 리스트는 재생 화면의 일부라서 기억하지 않는다.
+  let returnTo = null;
+  function rememberReturn() {
+    if (!uiReady) return;
+    if (!$('folders').hidden) {
+      returnTo = { screen: 'folders', scroll: { browseList: $('browseList').scrollTop, libList: $('libList').scrollTop } };
+    } else if (!$('sheet').hidden && (sheetMode === 'coll' || sheetMode === 'collMarks') && sheetColl) {
+      returnTo = { screen: 'sheet', mode: sheetMode, coll: sheetColl, scroll: $('sheetList').scrollTop };
+    }
+  }
+
   function setSeek(el, ratio) { el.value = Math.round(ratio * 1000); el.style.setProperty('--p', ratio * 100 + '%'); }
 
   function renderProgress() {
@@ -61,12 +80,18 @@
     $('folderPct').textContent = Math.floor(fr * 100) + '%';
     if (!dragging) {
       setSeek($('folderSeek'), fr); setSeek($('trackSeek'), tr);
-      $('folderTime').textContent = `${fmt(folderPos())} / ${fmt(total)}`;
+      // 누르면 '들은 시간 / 전체' ↔ '들은 시간 / -남은 시간'(배속 반영)
+      $('folderTime').textContent = `${fmt(folderPos())} / ${prefs.showFolderLeft ? '-' + fmt(Math.max(0, total - folderPos()) / (speed || 1)) : fmt(total)}`;
+      $('folderTime').classList.toggle('left', !!prefs.showFolderLeft);
       $('timeCur').textContent = fmt(position);
     }
-    $('timeDur').textContent = fmt(duration);
+    // 오른쪽 시간을 누르면 전체 길이 ↔ 남은 시간. 남은 시간은 배속을 반영한 실제로 걸리는 시간이다.
+    const left = Math.max(0, duration - position) / (speed || 1);
+    $('timeDur').textContent = prefs.showLeft ? '-' + fmt(left) : fmt(duration);
+    $('timeDur').classList.toggle('left', !!prefs.showLeft);
     $('playIcon').setAttribute('d', playing ? PAUSE : PLAY);
     renderMini();
+    liveProgress();
   }
   // 같은 앨범의 곡으로 넘어갈 때 깜빡이지 않도록 결과가 온 뒤에만 교체한다.
   function setArt(url) {
@@ -75,32 +100,107 @@
     $('art').hidden = !url;
     $('bgArt').classList.toggle('on', !!url);
     if (url) { $('art').src = url; $('bgArt').src = url; }
+    tintFromArt(url);
+  }
+  // 블랙 테마 배경: 앨범아트에서 대표 색 3가지를 떠서 화면 가장자리에 번지게 깐다.
+  // 흐린 아트를 그대로 깔면 회색·살색이 섞여 탁한 갈색이 되므로, 색을 뽑아 어두운 배경에 맞게 채도·밝기를 맞춘다.
+  function tintFromArt(url) {
+    const root = document.documentElement;
+    if (!url) { root.classList.remove('artTint'); return; }
+    const im = new Image();
+    im.onload = () => {
+      if (url !== currentArt) return;
+      let px;
+      try {
+        const N = 40, cv = document.createElement('canvas'); cv.width = cv.height = N;
+        const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, N, N);
+        px = cx.getImageData(0, 0, N, N).data;
+      } catch { root.classList.remove('artTint'); return; } // 다른 출처 이미지면 기존 흐린 아트 배경을 쓴다.
+      artPalette(px).forEach((c, i) => $('bg').style.setProperty('--art' + (i + 1), c));
+      root.classList.add('artTint');
+    };
+    im.onerror = () => root.classList.remove('artTint');
+    im.src = url;
+  }
+  function artPalette(px) {
+    // 색을 4비트씩 묶어 많이 쓰인 색 무리를 찾는다. 너무 검거나 흰 칸은 덜 친다.
+    const box = new Map();
+    for (let i = 0; i < px.length; i += 4) {
+      const r = px[i], g = px[i + 1], b = px[i + 2];
+      const k = (r >> 4) << 8 | (g >> 4) << 4 | (b >> 4);
+      const e = box.get(k) || { n: 0, r: 0, g: 0, b: 0 }; e.n++; e.r += r; e.g += g; e.b += b; box.set(k, e);
+    }
+    const list = [...box.values()].map(e => {
+      const h = rgbHsl(e.r / e.n, e.g / e.n, e.b / e.n);
+      const w = (h[2] < .08 || h[2] > .94) ? .15 : 1;
+      return { h, score: e.n * w * (.08 + h[1]) * (.08 + h[1]) }; // 넓게 깔린 회색보다 적더라도 색이 있는 부분을 고른다.
+    }).sort((x, y) => y.score - x.score);
+    const pick = [];
+    for (const c of list) {
+      if (pick.every(p => hueGap(p.h, c.h) > 28 || Math.abs(p.h[2] - c.h[2]) > .25)) pick.push(c);
+      if (pick.length === 3) break;
+    }
+    while (pick.length < 3) pick.push(pick[pick.length - 1] || { h: [0, 0, .3] });
+    // 어두운 배경 위에서 색이 살도록: 채도는 조금 올리고, 밝기는 중간 아래로 맞춘다.
+    return pick.map(({ h: [hh, ss, ll] }) => {
+      // 흐릿한 색(회색에 가까운 살색·하늘색 등)도 어두운 배경에서 보이게 채도를 최소 40%로 올린다. 완전한 회색만 그대로 둔다.
+      const S = Math.round((ss < .05 ? ss : Math.min(.85, Math.max(.4, ss * 1.4))) * 100), L = Math.round(Math.min(.48, Math.max(.34, ll * .75)) * 100);
+      return 'hsl(' + Math.round(hh) + ' ' + S + '% ' + L + '% / .85)';
+    });
+  }
+  function hueGap(a, b) {
+    if (a[1] < .12 || b[1] < .12) return a[1] < .12 && b[1] < .12 ? 0 : 180;
+    const d = Math.abs(a[0] - b[0]) % 360; return Math.min(d, 360 - d);
+  }
+  function rgbHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [0, 0, l];
+    const s = d / (1 - Math.abs(2 * l - 1));
+    const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [(h * 60 + 360) % 360, s, l];
   }
   function renderTrack() {
     const t = track(); if (!t) return;
     $('folderName').textContent = folder.name;
     $('trackTitle').textContent = t.title;
-    $('trackAlbum').textContent = t.place;
+    // 제목 아래 줄: 아티스트만. 태그를 읽기 전에는 목록에 있던 정보로 먼저 채운다. 아티스트가 없으면 비워 둔다.
+    $('trackAlbum').textContent = t.artist || t.place || '';
+    nowArtist = t.artist || '';
+    renderMini();
     const token = ++artToken;
     const art = B.getArt(t.uri).catch(() => null);
     art.then(url => { if (token === artToken) setArt(url); });
     tagsOf(t.uri).then(async info => {
-      const album = info && info.tags.find(x => x.label === '앨범');
-      if (token === artToken && album) $('trackAlbum').textContent = album.value;
-      if (token === artToken) B.setMeta(t.title, album ? album.value : t.place, await art);
+      const tag = label => { const x = info && info.tags.find(y => y.label === label); return x && x.value ? x.value : ''; };
+      if (token !== artToken) return;
+      // 아티스트가 없으면 앨범, 그것도 없으면 들어 있는 폴더 이름을 보여 준다.
+      $('trackAlbum').textContent = tag('아티스트') || t.artist || tag('앨범') || t.place || '';
+      nowArtist = tag('아티스트') || t.artist || '';
+      renderMini();
+      B.setMeta(t.title, tag('앨범') || t.place, await art);
     });
   }
 
   // ---- 리스트 공통 ----
+  // 음표 하나. 목록·달력·재생 화면·정산 이미지에서 같이 쓴다. (위젯은 res/drawable/wg_note.xml)
+  const NOTE = 'M10.9 2.4a1 1 0 0 1 2 0V19.3h-2zM3.3 19.3a4.8 3.4 0 1 1 9.6 0a4.8 3.4 0 1 1 -9.6 0zM11.5 1.9c.9 2.6 3.2 3.8 5.4 5.2c2.3 1.5 3.5 3.8 3.1 6.4c-.3 1.8-1.2 3.3-2.1 4.3c-.5.6-1.5.4-1.6-.4c0-.3.1-.6.3-.8c.8-1 1.3-2.3 1.1-3.5c-.4-2.1-2.4-3.6-5.2-3.8z';
   const ICONS = {
     folder: '<svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.7c.7 0 1.3.3 1.8.8l1 1.2h6.5A2.5 2.5 0 0 1 21 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z" fill="currentColor"/></svg>',
     zip: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M10 4v2h2v2h-2v2h2v2h-2v3h2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>',
     track: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 6.4a5.6 5.6 0 0 1 5.6 5.6M12 17.6A5.6 5.6 0 0 1 6.4 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
-    star: '<svg viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
-    starOn: '<svg viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" fill="currentColor"/></svg>',
+    // 살짝 통통한 별: 꼭짓점을 둥글게 다듬는다.
+    star: '<svg viewBox="0 0 24 24"><path d="M12 4.2l2.35 4.76 5.25.77-3.8 3.7.9 5.23L12 16.2l-4.7 2.46.9-5.23-3.8-3.7 5.25-.77z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>',
+    starOn: '<svg viewBox="0 0 24 24"><path d="M12 4.2l2.35 4.76 5.25.77-3.8 3.7.9 5.23L12 16.2l-4.7 2.46.9-5.23-3.8-3.7 5.25-.77z" fill="currentColor" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>',
     info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.3" fill="currentColor"/></svg>',
     more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="19" cy="12" r="1.9" fill="currentColor"/></svg>',
     edit: '<svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
+    plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    playlist: '<svg viewBox="0 0 24 24"><path d="M3 6h12M3 11h12M3 16h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15 12.5 21.5 16 15 19.5z" fill="currentColor"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    listAdd: '<svg viewBox="0 0 24 24"><path d="M3 5h11M3 10h11M3 15h6M17.5 11v8M13.5 15h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    // 끌기 손잡이: 점 6개(2줄 × 3칸)
+    grip: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   };
   const CHEVRON = '<svg class="chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -159,6 +259,132 @@
     const b = el('button', 'act'); b.innerHTML = ICONS[icon]; b.setAttribute('aria-label', label); b.onclick = onTap;
     return b;
   }
+  // ---- 트랙별 들은 만큼 ----
+  // 재생 서비스가 저장한 이어듣기 위치와 '끝까지 들음' 표시로 계산한다. 다 들은 곡은 위치가 지워지므로 따로 표시해 둔다.
+  // 목록을 그릴 때 trackProg로 표시해 두면 다음 프레임에 한꺼번에 읽어서 막대와 퍼센트를 붙인다.
+  const progPos = new Map(), progDone = new Set();
+  async function loadProgress(uris) {
+    if (!uris.length) return;
+    const r = await B.getResume('', uris).catch(() => null);
+    if (!r) return;
+    const cur = track(), done = new Set(r.done || []);
+    for (const u of uris) {
+      if (cur && u === cur.uri && progPos.has(u)) continue; // 재생 중인 곡은 화면의 위치가 더 새롭다.
+      progPos.set(u, (r.positions || {})[u] || 0);
+      if (done.has(u)) progDone.add(u); else progDone.delete(u);
+    }
+  }
+  // 들은 시간(ms). 다시 듣는 중이면 그 위치를, 아니면 끝까지 들었을 때 전체 길이를.
+  function heardOf(t) {
+    const dur = t.duration || 0, p = progPos.get(t.uri) || 0;
+    if (p > 0) return dur ? Math.min(p, dur) : p;
+    return progDone.has(t.uri) ? dur : 0;
+  }
+  const pctOf = (h, total) => (!total || h <= 0 ? 0 : h >= total ? 100 : Math.min(99, Math.max(1, Math.floor(h / total * 100))));
+  function progLine(host, ratio, label, done) {
+    let line = host.querySelector(':scope > .progLine');
+    if (!line) {
+      line = el('div', 'progLine');
+      const bar = el('span', 'progBar');
+      bar.append(el('i'));
+      line.append(bar, el('span', 'progTxt'));
+      host.append(line);
+    }
+    line.hidden = label === null;
+    line.classList.toggle('done', !!done);
+    line.firstChild.firstChild.style.width = Math.min(100, Math.max(0, ratio) * 100) + '%';
+    line.lastChild.textContent = label || '';
+  }
+  function paintTrack(li) {
+    const t = { uri: li.dataset.prog, duration: Number(li.dataset.dur) || 0 }, h = heardOf(t);
+    const done = progDone.has(t.uri) && !(progPos.get(t.uri) > 0);
+    const text = li.querySelector('.text');
+    if (!text) return;
+    if (done) progLine(text, 1, '100%', true);
+    else progLine(text, t.duration ? h / t.duration : 0, h > 0 ? pctOf(h, t.duration) + '%' : null, false);
+  }
+  function trackProg(li, t) {
+    li.dataset.prog = t.uri;
+    li.dataset.dur = t.duration || 0;
+    scheduleProg();
+    return li;
+  }
+  let progFrame = 0;
+  function scheduleProg() {
+    if (progFrame) return;
+    progFrame = requestAnimationFrame(async () => {
+      progFrame = 0;
+      const rows = [...document.querySelectorAll('li[data-prog]:not([data-pp])')];
+      if (!rows.length) return;
+      for (const li of rows) li.dataset.pp = '1';
+      await loadProgress([...new Set(rows.map(li => li.dataset.prog))]);
+      for (const li of rows) paintTrack(li);
+      paintCollHeader();
+    });
+  }
+  const progRows = uri => document.querySelectorAll(`li[data-prog="${CSS.escape(uri)}"]`);
+  // 재생 중인 곡의 위치를 목록에 바로 반영한다. 끝 가까이에서 다음 곡으로 넘어가면 다 들은 것으로 본다.
+  let liveUri = null, liveAt = 0;
+  function liveProgress() {
+    const cur = track();
+    if (liveUri && (!cur || cur.uri !== liveUri)) {
+      const prev = liveUri;
+      liveUri = null;
+      for (const li of progRows(prev)) paintTrack(li);
+    }
+    if (!cur || !folder) return;
+    const dur = duration || cur.duration || 0;
+    if (dur && position >= dur - 3000) { progPos.set(cur.uri, 0); progDone.add(cur.uri); }
+    else if (position > 0) progPos.set(cur.uri, position);
+    liveUri = cur.uri;
+    const now = Date.now();
+    if (now - liveAt < 900) return;
+    liveAt = now;
+    for (const li of progRows(cur.uri)) paintTrack(li);
+    paintCollHeader();
+    paintGroupHeads();
+    if (browsing && browsing.path === folder.path) { headLast = { path: folder.path, uri: cur.uri }; paintFolderHead(); }
+  }
+  // 재생목록: '들은 분량 | 전체 분량 (%)'
+  function heardLabel(tracks) {
+    const total = tracks.reduce((a, t) => a + (t.duration || 0), 0), h = tracks.reduce((a, t) => a + heardOf(t), 0);
+    return { total, h, text: `${fmt(h)} | ${fmt(total)} (${pctOf(h, total)}%)` };
+  }
+  function paintCollHeader() {
+    if ($('sheet').hidden || sheetMode !== 'coll' || !sheetColl || !sheetColl.playlist) return;
+    const { total, h, text } = heardLabel(sheetColl.tracks);
+    let box = $('sheetProg');
+    if (!box) { box = el('div', 'sheetProg'); box.id = 'sheetProg'; $('sheetPath').after(box); }
+    box.hidden = !sheetColl.tracks.length;
+    progLine(box, total ? h / total : 0, text, total > 0 && h >= total);
+  }
+
+  // 연 폴더의 위쪽: 이 폴더를 들은 만큼 막대와 퍼센트, 그 아래에 마지막으로 들은 트랙
+  let headLast = null; // { path, uri }
+  function paintFolderHead() {
+    const r = browsing, box = $('folderProg');
+    if (!r || !r.tracks.length || $('folderHead').hidden || libTab !== 'folder') { box.hidden = true; return; }
+    const total = r.tracks.reduce((a, t) => a + (t.duration || 0), 0), h = r.tracks.reduce((a, t) => a + heardOf(t), 0);
+    const pct = pctOf(h, total);
+    box.hidden = false;
+    progLine(box, total ? h / total : 0, pct + '%', pct >= 100);
+    const last = headLast && headLast.path === r.path ? r.tracks.find(t => t.uri === headLast.uri) : null;
+    $('folderLast').hidden = !last;
+    $('folderLast').textContent = last ? '마지막으로 들은 트랙 · ' + last.title : '';
+  }
+  async function refreshFolderHead() {
+    const r = browsing;
+    if (!r || !r.tracks.length) { paintFolderHead(); return; }
+    if (headLast && headLast.path !== r.path) headLast = null;
+    paintFolderHead();
+    const [saved] = await Promise.all([B.getResume(r.path, []).catch(() => null), loadProgress(r.tracks.map(t => t.uri))]);
+    if (browsing !== r) return;
+    const cur = track();
+    const uri = folder && folder.path === r.path && cur ? cur.uri : saved && saved.uri;
+    if (uri) headLast = { path: r.path, uri };
+    paintFolderHead();
+  }
+
   function closeSheet() { show(isWide() ? 'folders' : 'player'); }
   function fmtSize(n) {
     if (n >= 1073741824) return (n / 1073741824).toFixed(1) + 'GB';
@@ -181,6 +407,7 @@
     toastTimer = setTimeout(() => { box.hidden = true; }, actionLabel ? 5000 : 3000);
   }
   function savedToast(file) { toast('저장했습니다.', '폴더 열기', () => B.showInFolder(file)); }
+  const listDir = path => B.listDir(path);
   function renderMini() {
     renderCompact();
     const t = track();
@@ -188,10 +415,251 @@
     if (!t) return;
     const total = folderTotal();
     $('miniTitle').textContent = t.title;
-    $('miniFolder').textContent = t.place;
+    // 아랫줄: 아티스트명. 없으면 트랙이 들어 있는 폴더 이름(모르면 재생 중인 목록 이름)
+    const dirName = (t.dir || '').split('/').filter(Boolean).pop();
+    $('miniFolder').textContent = nowArtist || t.place || folder.name;
     $('miniBar').style.width = (total ? folderPos() / total * 100 : 0) + '%';
     $('miniIcon').setAttribute('d', playing ? PAUSE : PLAY);
   }
+  const canManage = true;
+  const writable = (path, op) => op();
+  // ---- 태그 편집 ----
+  // [키, 이름, 넓게, 여러 줄]. 키는 네이티브 FileOps.KEYS와 같다.
+  const TAG_FIELDS = [
+    ['title', '제목', true], ['artist', '아티스트'], ['albumArtist', '앨범 아티스트'], ['album', '앨범', true],
+    ['genre', '장르'], ['year', '연도'], ['track', '트랙 (3 또는 3/12)'], ['disc', '디스크'],
+    ['composer', '작곡가'], ['lyricist', '작사가'], ['comment', '코멘트', true, true],
+  ];
+  let tagJob = null;
+  function buildTagFields(batch) {
+    const box = $('tagFields');
+    box.textContent = '';
+    for (const [key, label, wide, multi] of TAG_FIELDS) {
+      if (batch && (key === 'title' || key === 'track')) continue; // 여러 트랙은 아래 선택지로 채운다.
+      const l = el('label', wide ? 'wide' : '', label);
+      const input = el(multi ? 'textarea' : 'input');
+      if (multi) input.rows = 2;
+      input.dataset.key = key;
+      input.spellcheck = false;
+      if (key === 'year' || key === 'track' || key === 'disc') input.inputMode = 'numeric';
+      if (batch) { input.placeholder = '읽는 중…'; input.disabled = true; }
+      input.oninput = () => { input.dataset.dirty = '1'; input.classList.add('changed'); $('tagError').hidden = true; };
+      l.append(input);
+      box.append(l);
+    }
+  }
+  // 여러 트랙의 지금 태그를 읽는다. 파일 앞부분만 읽는 빠른 방법(getTags)을 쓴다.
+  const TAG_KEY_OF = { '제목': 'title', '아티스트': 'artist', '앨범 아티스트': 'albumArtist', '앨범': 'album', '장르': 'genre', '연도': 'year', '트랙': 'track', '디스크': 'disc', '작곡가': 'composer', '작사가': 'lyricist', '코멘트': 'comment' };
+  async function readBatchTags(job) {
+    const n = job.tracks.length, out = job.tracks.map(() => ({}));
+    let next = 0, done = 0;
+    const work = async () => {
+      while (next < n && tagJob === job) {
+        const i = next++;
+        const info = await tagsOf(job.tracks[i].uri);
+        for (const p of (info ? info.tags : [])) {
+          const k = TAG_KEY_OF[p.label];
+          if (k && !(k in out[i])) out[i][k] = String(p.value || '').trim();
+        }
+        done++;
+        if (tagJob === job) $('tagSave').textContent = `태그 읽는 중 ${done}/${n}`;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, n) }, work));
+    return out;
+  }
+  // 여러 트랙 편집: 값이 모두 같으면 그 값을 보여 주고, 다르면 고를 수 있게 목록으로 바꾼다. 모두 비어 있으면 빈칸.
+  const KEEP = '#daa-keep#', CUSTOM = '#daa-custom#';
+  function fillBatchFields(job, values) {
+    for (const input of $('tagFields').querySelectorAll('[data-key]')) {
+      const key = input.dataset.key, counts = new Map();
+      for (const v of values) counts.set(v[key] || '', (counts.get(v[key] || '') || 0) + 1);
+      input.disabled = false;
+      input.placeholder = '';
+      if (counts.size <= 1) {
+        const only = counts.size ? [...counts.keys()][0] : '';
+        input.value = job.original[key] = only;
+        continue;
+      }
+      const sel = el('select', 'tagPick');
+      const opt = (value, text) => { const o = el('option', '', text); o.value = value; sel.append(o); };
+      opt(KEEP, `그대로 두기 (${counts.size}가지)`);
+      for (const [v, c] of [...counts.entries()].sort((a, b) => b[1] - a[1])) opt(v, `${v || '(비어 있음)'} · 트랙 ${c}개`);
+      opt(CUSTOM, '직접 입력…');
+      input.hidden = true;
+      input.placeholder = '모든 트랙에 넣을 값';
+      sel.onchange = () => {
+        const custom = sel.value === CUSTOM;
+        input.hidden = !custom;
+        sel.classList.toggle('changed', sel.value !== KEEP);
+        $('tagError').hidden = true;
+        if (custom) input.focus();
+      };
+      input.picker = sel;
+      input.before(sel);
+    }
+  }
+  // urls에 둘을 주면 반씩 나눠 보여 준다. null은 앨범아트 없음 칸이다.
+  function showTagArt(url, second) {
+    const box = $('tagArtBox');
+    box.textContent = '';
+    const split = second !== undefined;
+    box.classList.toggle('split', split);
+    const cell = u => {
+      if (u) { const img = el('img'); img.alt = ''; img.src = u; return img; }
+      const d = el('div', 'noArt'); d.innerHTML = ICONS.track; return d;
+    };
+    if (split) box.append(cell(url), cell(second));
+    else if (url) box.append(cell(url));
+    else box.innerHTML = ICONS.track;
+  }
+  // 여러 곡을 고치면 지금 들어 있는 앨범아트를 훑어 본다. 같은 그림은 같은 작은 그림으로 나온다.
+  async function loadBatchArt(job) {
+    const n = job.tracks.length;
+    $('tagArtNote').textContent = '앨범아트 확인 중…';
+    const urls = await Promise.all(job.tracks.map(t => B.getThumb(t.uri, 360).catch(() => null)));
+    if (tagJob !== job || job.art || job.removeArt) return;
+    const have = urls.filter(Boolean), kinds = [...new Set(have)];
+    const tail = ' 넣은 그림은 모든 트랙에 들어갑니다.';
+    $('tagArtRemove').hidden = !have.length;
+    if (!have.length) { showTagArt(null); $('tagArtNote').textContent = '앨범아트가 없습니다.' + tail; return; }
+    if (kinds.length === 1 && have.length === n) { showTagArt(kinds[0]); $('tagArtNote').textContent = '모든 트랙에 같은 앨범아트가 있습니다.' + tail; return; }
+    if (kinds.length === 1) { showTagArt(kinds[0], null); $('tagArtNote').textContent = `트랙 ${n}개 중 ${have.length}개에만 앨범아트가 있습니다.` + tail; return; }
+    showTagArt(kinds[0], kinds[1]);
+    $('tagArtNote').textContent = `트랙마다 앨범아트가 다릅니다 (${kinds.length}종${have.length < n ? `, ${n - have.length}개는 없음` : ''}).` + tail;
+  }
+  function tagError(text) { $('tagError').textContent = text; $('tagError').hidden = false; }
+  async function openTagEditor(tracks, folderName, numbers) {
+    const batch = tracks.length > 1;
+    const job = tagJob = { tracks, batch, numbers: numbers || null, original: {}, art: null, artUrl: null, removeArt: false, lib: libTagEdit };
+    libTagEdit = false;
+    buildTagFields(batch);
+    $('tagTitle').textContent = batch ? '여러 트랙 태그 편집' : '태그 편집';
+    $('tagSub').textContent = batch ? `${folderName} · 트랙 ${tracks.length}개` : tracks[0].title;
+    $('tagBatch').hidden = !batch;
+    $('tagNumber').checked = $('tagFromName').checked = false;
+    $('tagError').hidden = true;
+    $('tagArtNote').textContent = batch ? '넣은 그림은 모든 트랙에 들어갑니다.' : '';
+    $('tagArtRemove').hidden = false;
+    showTagArt(null);
+    $('tagNumberText').textContent = job.numbers ? '트랙 번호를 폴더마다 파일 순서대로 매기기 (1/N, 2/N…)' : '트랙 번호를 파일 순서대로 매기기 (1/N, 2/N…)';
+    $('tagSave').disabled = true;
+    $('tagSave').textContent = '저장';
+    $('tagEditor').hidden = false;
+    $('tagForm').querySelector('.tagBody').scrollTop = 0;
+    if (batch) {
+      loadBatchArt(job);
+      const values = await readBatchTags(job);
+      if (tagJob !== job) return;
+      fillBatchFields(job, values);
+      $('tagSave').disabled = false;
+      $('tagSave').textContent = '저장';
+      return;
+    }
+    try {
+      const r = await B.readTags(tracks[0].uri);
+      if (tagJob !== job) return;
+      job.original = r.fields || {};
+      for (const input of $('tagFields').querySelectorAll('[data-key]')) input.value = job.original[input.dataset.key] || '';
+      if (!job.art && !job.removeArt) showTagArt(r.art || null);
+      $('tagArtRemove').hidden = !r.art;
+      $('tagSub').textContent = `${tracks[0].title} · ${r.format}`;
+      $('tagSave').disabled = false;
+    } catch (e) {
+      if (tagJob === job) tagError(e.message || '태그를 읽지 못했습니다.');
+    }
+  }
+  function closeTagEditor() { tagJob = null; $('tagEditor').hidden = true; }
+  BOTTOM_SHEETS.tagEditor = closeTagEditor;
+  $('tagCancel').onclick = closeTagEditor;
+  // 큰 그림은 앨범아트로 쓰기 알맞은 크기(1000px, JPEG)로 줄인다.
+  function shrinkImage(file, max) {
+    return new Promise((resolve, reject) => {
+      const src = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * k));
+        c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(src);
+        const url = c.toDataURL('image/jpeg', 0.9);
+        resolve({ url, data: url.slice(url.indexOf(',') + 1) });
+      };
+      img.onerror = () => { URL.revokeObjectURL(src); reject(new Error('그림을 읽지 못했습니다.')); };
+      img.src = src;
+    });
+  }
+  $('tagArtPick').onclick = () => $('tagArtFile').click();
+  $('tagArtFile').onchange = async () => {
+    const file = $('tagArtFile').files[0];
+    $('tagArtFile').value = '';
+    if (!file || !tagJob) return;
+    try {
+      const { url, data } = await shrinkImage(file, 1000);
+      tagJob.art = data; tagJob.removeArt = false;
+      showTagArt(url);
+      $('tagArtRemove').hidden = false;
+      $('tagArtNote').textContent = '저장하면 새 앨범아트가 들어갑니다.';
+    } catch (e) { toast(e.message); }
+  };
+  $('tagArtRemove').onclick = () => {
+    if (!tagJob) return;
+    tagJob.art = null; tagJob.removeArt = true;
+    showTagArt(null);
+    $('tagArtNote').textContent = tagJob.batch ? '저장하면 모든 트랙의 앨범아트를 지웁니다.' : '저장하면 앨범아트를 지웁니다.';
+  };
+  $('tagForm').onsubmit = async e => {
+    e.preventDefault();
+    const job = tagJob;
+    if (!job || $('tagSave').disabled) return;
+    const fields = {};
+    for (const input of $('tagFields').querySelectorAll('[data-key]')) {
+      const k = input.dataset.key, v = input.value.trim(), pick = input.picker;
+      if (pick) { // 트랙마다 값이 다른 칸: 고른 값이나 직접 입력한 값을 모든 트랙에 넣는다.
+        if (pick.value === CUSTOM) fields[k] = v;
+        else if (pick.value !== KEEP) fields[k] = pick.value;
+      } else if (v !== (job.original[k] || '').trim()) fields[k] = v;
+    }
+    for (const k of ['track', 'disc']) {
+      if (fields[k] && !/^\d+(\/\d+)?$/.test(fields[k])) { tagError('트랙·디스크 번호는 숫자로 입력해 주세요. (예: 3 또는 3/12)'); return; }
+    }
+    const numbering = job.batch && $('tagNumber').checked, fromName = job.batch && $('tagFromName').checked, libTag = job.lib;
+    if (!Object.keys(fields).length && !job.art && !job.removeArt && !numbering && !fromName) { closeTagEditor(); return; }
+    // 파일을 다시 쓰는 동안 재생 중인 곡은 잠깐 멈췄다가, 저장한 뒤 같은 자리에서 다시 불러온다.
+    const cur = track(), touchesCur = !!cur && job.tracks.some(t => t.uri === cur.uri), resume = touchesCur && playing;
+    if (resume) await B.pause().catch(() => {});
+    $('tagSave').disabled = true;
+    const failed = [];
+    for (let i = 0; i < job.tracks.length; i++) {
+      const t = job.tracks[i], f = { ...fields };
+      if (numbering) f.track = job.numbers ? job.numbers[i].join('/') : `${i + 1}/${job.tracks.length}`;
+      if (fromName) f.title = t.title;
+      if (job.batch) $('tagSave').textContent = `저장 중 ${i + 1}/${job.tracks.length}`;
+      try {
+        await writable(t.uri, () => B.writeTags(t.uri, f, job.art, job.removeArt));
+      } catch (err) {
+        failed.push(err.message || '저장하지 못했습니다.');
+        if (err.denied) { while (failed.length < job.tracks.length) failed.push(err.message); break; }
+      }
+      tagCache.delete(t.uri);
+      for (const key of [...thumbCache.keys()]) if (key.startsWith(t.uri + '|')) thumbCache.delete(key);
+    }
+    $('tagSave').disabled = false;
+    $('tagSave').textContent = '저장';
+    if (failed.length === job.tracks.length) { if (resume) B.play().catch(() => {}); tagError(failed[0]); return; }
+    closeTagEditor();
+    toast(failed.length ? `트랙 ${job.tracks.length - failed.length}개 저장, ${failed.length}개 실패: ${failed[0]}` : '태그를 저장했습니다.');
+    if (touchesCur && folder) {
+      await B.setQueue(folder.tracks, index, position, resume, folder.path, folder.name).catch(() => {});
+      renderTrack();
+    }
+    refreshTagged(job.tracks);
+  };
+
   // 위치 저장은 재생 서비스가 맡는다. 화면이 꺼져 있어도 위치를 잃지 않게 하기 위해서다.
   async function savedPosition(path, uri) {
     const r = await B.getResume(path, [uri]).catch(() => null);
@@ -216,7 +684,8 @@
     position = startPos ?? (found < 0 ? 0 : saved.positions[uri] || (saved.uri ? 0 : old.position) || 0);
     duration = f.tracks[index].duration;
     renderTrack(); renderProgress(); show('player');
-    await B.setQueue(f.tracks, index, position, !!autoplay, f.path);
+    await B.setQueue(f.tracks, index, position, !!autoplay, f.path, f.name);
+    sendRepeat();
     adoptMarks();
   }
 
@@ -226,13 +695,16 @@
   const folderName = p => shortPath(p).split('/').pop();
   const sameTrack = (t, m) => t.uri === m.uri || (t.title === m.title && !!t.dir && (shortPath(t.dir) === shortPath(m.folder) || t.place === folderName(m.label || m.folder)));
   const belongsTo = (m, f) => f.tracks.some(t => sameTrack(t, m));
-  function trackIndexOf(m) {
-    const i = folder.tracks.findIndex(t => sameTrack(t, m));
-    return i >= 0 ? i : folder.tracks.findIndex(t => t.title === m.title);
+  function trackIndexOf(m, g = folder) {
+    const i = g.tracks.findIndex(t => sameTrack(t, m));
+    return i >= 0 ? i : g.tracks.findIndex(t => t.title === m.title);
   }
-  function folderMarks() {
-    return marks().filter(m => belongsTo(m, folder)).sort((a, b) => (trackIndexOf(a) - trackIndexOf(b)) || a.position - b.position);
+  // g: 폴더나 재생목록. 북마크를 트랙 순서, 같은 트랙이면 시간 순서로 늘어놓는다.
+  function folderMarks(g = folder) {
+    return marks().filter(m => belongsTo(m, g)).sort((a, b) => (trackIndexOf(a, g) - trackIndexOf(b, g)) || a.position - b.position);
   }
+  // 북마크 리스트가 보여 주는 목록: 재생목록에서 연 것이면 그 재생목록, 아니면 재생 중인 폴더
+  const marksScope = () => (sheetMode === 'collMarks' && sheetColl ? sheetColl : folder);
 
   // ---- 파일 자세히 보기 ----
   const tagCache = new Map();
@@ -252,8 +724,41 @@
       dl.append(line);
     }
   }
+  // 자세히 보기에서 태그를 고칠 때 쓸 폴더. 라이브러리 묶음·ZIP은 한 폴더가 아니라서 곡 하나만 고친다.
+  const tagEditable = t => !!t && String(t.uri).startsWith('file:');
+  function tagGroup(t) {
+    const tracks = folder ? folder.tracks.filter(x => x.dir === t.dir && tagEditable(x)) : [];
+    return tracks.length ? { name: t.place, tracks } : null;
+  }
+  let infoTrack = null;
+  function editFromInfo() {
+    const t = infoTrack;
+    if (!t || !tagEditable(t)) return;
+    const g = tagGroup(t);
+    closeInfo();
+    if (!g || g.tracks.length < 2) { openTagEditor([t]); return; }
+    const tile = $('itemMenuTile');
+    tile.className = 'tile track';
+    tile.innerHTML = ICONS.track;
+    watchThumb(tile, t.uri);
+    $('itemMenuTitle').textContent = '태그 편집';
+    $('itemMenuSub').textContent = t.title;
+    const list = $('itemMenuList');
+    list.textContent = '';
+    const add = (label, fn) => { const b = el('button', '', label); b.onclick = () => { $('itemMenu').hidden = true; fn(); }; list.append(b); };
+    add('이 트랙만 수정', () => openTagEditor([t]));
+    add(`폴더 전체 수정 (트랙 ${g.tracks.length}개)`, () => openTagEditor(g.tracks.slice(), g.name));
+    $('itemMenu').hidden = false;
+  }
+  $('infoEdit').onclick = editFromInfo;
+  $('infoAddPl').hidden = true;
+  $('infoTagsBox').onclick = () => { if (!$('infoEdit').hidden) editFromInfo(); };
+
   async function openInfo(t) {
     infoToken = t.uri;
+    infoTrack = t;
+    $('infoEdit').hidden = !tagEditable(t);
+    $('infoTagsBox').classList.toggle('editable', tagEditable(t));
     const tile = $('infoTile');
     tile.innerHTML = ICONS.track;
     $('infoTitle').textContent = t.title;
@@ -286,7 +791,8 @@
   }
   const naturally = (x, y) => x.localeCompare(y, 'ko', { numeric: true });
   // 스토어 버전의 경로는 문서 주소라서 읽을 수 있는 경로로 바꿔 비교한다.
-  const plainPath = p => (p.startsWith('content:') ? decodeURIComponent(p.split('/document/').pop()) : p);
+  // iOS는 'bm:연결id/폴더/하위' 형태라 연결 id를 떼어 낸다.
+  const plainPath = p => (p.startsWith('content:') ? decodeURIComponent(p.split('/document/').pop()) : p.startsWith('bm:') ? p.replace(/^bm:[^/]+\//, '') : p);
   const shortPath = p => plainPath(p).replace(/^\/storage\/emulated\/0\/?/, '').replace(/^primary:/, '').replace(/^[A-Za-z]:\/?/, '');
   const SCOPES = [['here', '재생목록'], ['all', '전체']];
   const zipInfo = new Map();
@@ -296,7 +802,7 @@
   async function locateZips(list) {
     for (const path of new Set(list.map(m => m.folder))) {
       if (!path.startsWith('zip:') || zipInfo.has(path)) continue;
-      const r = await B.listDir(path).catch(() => null);
+      const r = await listDir(path).catch(() => null);
       if (r) zipInfo.set(path, { parent: r.parent == null ? null : plainPath(r.parent), name: r.name });
     }
   }
@@ -316,15 +822,19 @@
     const memo = (m.memo || '').replace(/\s*\n\s*/g, ' ').trim();
     return [m.title, fmt(m.position), ...(memo ? [memo] : [])].join(' / ');
   }
-  function buildExport(list) {
+  // 폴더별로 묶어 폴더 이름순, 그 안은 파일명·시간순
+  function exportGroups(list) {
     const groups = new Map();
     for (const m of list) {
       if (!groups.has(m.folder)) groups.set(m.folder, []);
       groups.get(m.folder).push(m);
     }
-    const sorted = [...groups.entries()]
-      .map(([path, items]) => ({ label: groupLabel(path), items: items.sort((x, y) => naturally(x.title, y.title) || x.position - y.position) }))
+    return [...groups.entries()]
+      .map(([path, items]) => ({ path, label: groupLabel(path), items: items.sort((x, y) => naturally(x.title, y.title) || x.position - y.position) }))
       .sort((x, y) => naturally(x.label, y.label));
+  }
+  function buildExport(list) {
+    const sorted = exportGroups(list);
     if (sorted.length <= 1) return sorted.length ? sorted[0].items.map(exportLine).join('\n') + '\n' : '';
     return sorted.map(g => `[${g.label}]\n${g.items.map(exportLine).join('\n')}`).join('\n\n') + '\n';
   }
@@ -343,7 +853,10 @@
     exporting.text = buildExport(list);
     $('exportCount').textContent = `${exportTitle()} · ${list.length}개`;
     $('exportPreview').textContent = exporting.text || '내보낼 북마크가 없습니다.';
-    $('exportSave').disabled = $('exportShare').disabled = !list.length;
+    $('exportSave').disabled = $('exportShare').disabled = $('exportImage').disabled = !list.length;
+    $('exportImage').hidden = false;
+    $('exportSave').classList.add('ghost');
+    exporting.list = list;
   }
   async function openExport(base, scope) {
     await locateZips(marks());
@@ -363,7 +876,7 @@
   };
   $('exportShare').onclick = () => { B.shareText('', exporting.text).then(() => toast('클립보드에 복사했습니다.'), () => toast('복사하지 못했습니다.')); };
   // 아래쪽 창은 닫기 버튼, 바깥 터치로 닫는다.
-  for (const [id, closeId] of [['info', 'infoClose'], ['exportMenu', 'exportClose'], ['licenses', 'licensesClose'], ['sleepMenu', 'sleepClose'], ['markMenu', 'markMenuClose'], ['excerptMenu', 'excerptClose']]) {
+  for (const [id, closeId] of [['info', 'infoClose'], ['exportMenu', 'exportClose'], ['guideMenu', 'guideClose'], ['licenses', 'licensesClose'], ['sleepMenu', 'sleepClose'], ['markMenu', 'markMenuClose'], ['excerptMenu', 'excerptClose'], ['recapMenu', 'recapClose'], ['itemMenu', 'itemMenuClose'], ['tagEditor', 'tagClose'], ['speedMenu', 'speedClose'], ['pickMenu', 'pickClose']]) {
     $(closeId).onclick = () => closeBottom(id);
     $(id).onclick = e => { if (e.target === $(id)) closeBottom(id); };
   }
@@ -389,6 +902,8 @@
     $('exportCount').textContent = `${m.title} · ${fmt(m.position)}`;
     $('exportPreview').textContent = exporting.text;
     $('exportSave').disabled = $('exportShare').disabled = false;
+    $('exportImage').hidden = true;
+    $('exportSave').classList.remove('ghost'); // 이미지 버튼이 없으면 텍스트 저장이 주된 버튼
     $('exportMenu').hidden = false;
   };
   $('markImage').onclick = () => { $('markMenu').hidden = true; openExcerpt(menuMark); };
@@ -418,11 +933,119 @@
     }
     return lines;
   }
+  // 메모 줄바꿈. CSS text-wrap: balance처럼 문단마다 줄 수는 그대로 두고 모든 줄의 길이를 고르게 맞춘다.
+  // maxLines를 넘으면 단어 단위로 자르고 '…'를 붙인 뒤, 남은 단어도 똑같이 고르게 나눈다.
+  function wrapMemo(ctx, text, width, maxLines = Infinity) {
+    const out = [];
+    const paragraphs = text.split('\n');
+    for (let p = 0; p < paragraphs.length; p++) {
+      const left = maxLines - out.length;
+      const words = paragraphs[p].trim().split(/\s+/).filter(Boolean);
+      const base = wrapText(ctx, paragraphs[p], width);
+      if (base.length <= left) {
+        // 문장마다 새 줄에서 시작해도 두 줄 넘게 늘지 않고 자리가 있으면 그렇게 한다. 문장 안에서는 줄 길이를 고르게.
+        const sentences = [];
+        for (const w of words) {
+          if (!sentences.length || SENTENCE_END.test(sentences[sentences.length - 1].at(-1))) sentences.push([]);
+          sentences[sentences.length - 1].push(w);
+        }
+        if (sentences.length > 1) {
+          const counts = sentences.map(s => wrapText(ctx, s.join(' '), width).length);
+          const total = counts.reduce((a, b) => a + b, 0);
+          if (total <= base.length + 2 && total <= left) {
+            out.push(...sentences.flatMap((s, i) => balanceWords(ctx, s, width, counts[i]) || wrapText(ctx, s.join(' '), width)));
+            if (out.length >= maxLines && p < paragraphs.length - 1) out[out.length - 1] = fitLine(ctx, out[out.length - 1] + ' …', width);
+            if (out.length >= maxLines) break;
+            continue;
+          }
+        }
+        let lines = balanceWords(ctx, words, width, base.length) || base;
+        // 줄 수 안에서는 새 문장의 첫머리가 윗줄 끝에 매달릴 수밖에 없으면, 자리가 있을 때 한 줄 더 써서 내린다.
+        if (dangles(ctx, lines) && base.length < left) {
+          const more = balanceWords(ctx, words, width, base.length + 1);
+          if (more && !dangles(ctx, more)) lines = more;
+        }
+        out.push(...lines);
+        // 다음 문단이 들어갈 자리가 없으면 여기서 끝을 줄인다.
+        if (out.length >= maxLines && p < paragraphs.length - 1) out[out.length - 1] = fitLine(ctx, out[out.length - 1] + ' …', width);
+        if (out.length >= maxLines) break;
+        continue;
+      }
+      let c = words.length - 1;
+      const cut = n => { const w = words.slice(0, n); w[n - 1] = w[n - 1].replace(/[\s,.·…]+$/, '') + '…'; return w; };
+      while (c > 1 && wrapText(ctx, cut(c).join(' '), width).length > left) c--;
+      const kept = cut(Math.max(1, c));
+      const k = wrapText(ctx, kept.join(' '), width).length;
+      out.push(...(k <= left && balanceWords(ctx, kept, width, k) || base.slice(0, left - 1).concat(fitLine(ctx, base.slice(left - 1).join(' ') + ' …', width))));
+      break;
+    }
+    return out;
+  }
+  // 마지막 줄이 아닌 줄 끝에 새 문장의 첫 단어 한둘만 매달려 있는지 (예: "갚았다. 그 중")
+  const SENTENCE_END = /[.!?…。」』"'”’)]$/;
+  function dangles(ctx, lines) {
+    if (lines.length < 2) return false;
+    const avg = lines.reduce((t, l) => t + ctx.measureText(l).width, 0) / lines.length;
+    return lines.slice(0, -1).some(line => {
+      const w = line.split(' ');
+      for (let m = w.length - 2; m >= 0; m--) {
+        if (SENTENCE_END.test(w[m])) return ctx.measureText(w.slice(m + 1).join(' ')).width < avg * 0.35;
+      }
+      return false;
+    });
+  }
+  // 단어들을 K줄로 나눈다. 모든 줄이 (전체 길이 ÷ K)에 가깝도록 고르고,
+  // 새 문장의 첫머리가 윗줄 끝에 조금만 매달리는 경우만 살짝 피한다. 고를 수 없으면 null.
+  function balanceWords(ctx, words, width, K) {
+    const n = words.length;
+    if (K <= 1 || n < 2) return [words.join(' ')];
+    if (words.some(w => ctx.measureText(w).width > width)) return null;
+    const lineW = new Map();
+    const measure = (i, j) => {
+      const key = i * 1000 + j;
+      if (!lineW.has(key)) lineW.set(key, ctx.measureText(words.slice(i, j).join(' ')).width);
+      return lineW.get(key);
+    };
+    const ends = w => SENTENCE_END.test(w);
+    const target = measure(0, n) / K, stub = target * 0.35;
+    const cost = (i, j) => {
+      const w = measure(i, j);
+      if (w > width) return Infinity;
+      const d = (w - target) / target;
+      let c = d * d * 100;
+      // 줄 안에서 문장이 끝나고 다음 문장의 첫 단어 한둘만 줄 끝에 매달린 경우 (예: "갚았다. 그 중")
+      // 줄 길이가 조금 덜 고르더라도 새 문장은 다음 줄에서 시작하게 한다.
+      if (j < n) for (let m = j - 2; m >= i; m--) {
+        if (!ends(words[m])) continue;
+        if (measure(m + 1, j) < stub) c += 25;
+        break;
+      }
+      return c;
+    };
+    // best[k][j]: 앞 j 단어를 k 줄로 나눈 최소 비용
+    const best = Array.from({ length: K + 1 }, () => new Array(n + 1).fill(Infinity));
+    const from = Array.from({ length: K + 1 }, () => new Array(n + 1).fill(-1));
+    best[0][0] = 0;
+    for (let k = 1; k <= K; k++) {
+      for (let j = 1; j <= n; j++) {
+        for (let i = j - 1; i >= 0; i--) {
+          if (best[k - 1][i] === Infinity) continue;
+          const c = cost(i, j);
+          if (c === Infinity) break;
+          if (best[k - 1][i] + c < best[k][j]) { best[k][j] = best[k - 1][i] + c; from[k][j] = i; }
+        }
+      }
+    }
+    if (best[K][n] === Infinity) return null;
+    const lines = [];
+    for (let k = K, j = n; k > 0; k--) { const i = from[k][j]; lines.unshift(words.slice(i, j).join(' ')); j = i; }
+    return lines;
+  }
   function fitLine(ctx, text, width) {
     if (ctx.measureText(text).width <= width) return text;
     let out = text;
     while (out && ctx.measureText(out + '…').width > width) out = out.slice(0, -1);
-    return out + '…';
+    return out.replace(/[\s,.·…]+$/, '') + '…';
   }
   const loadImage = url => new Promise(resolve => {
     const img = new Image();
@@ -430,8 +1053,38 @@
     img.onerror = () => resolve(null);
     img.src = url;
   });
-  const EXCERPT_FONTS = { system: '"DAA System", system-ui, sans-serif', basic: 'system-ui, sans-serif' };
-  async function drawExcerpt(canvas, m, artUrl, EXCERPT_FONT) {
+  // 북마크 이미지 글꼴: 프리텐다드(가변, 굵기 자유)와 리디바탕(본문용 바탕체, 한 가지 굵기). 둘 다 SIL OFL 1.1로 앱에 넣어 두었다.
+  // 아래 파일명·아티스트 줄은 늘 프리텐다드로 쓰고, 북마크 메모만 고른 글꼴로 쓴다.
+  const EXCERPT_FONTS = { pretendard: '"DAA Pretendard", system-ui, sans-serif', ridi: '"DAA Ridi", "Noto Serif CJK KR", serif', system: '"DAA System", system-ui, sans-serif' };
+  const fontReady = {};
+  function loadFont(name, url, opts) {
+    if (!fontReady[name]) {
+      const face = new FontFace(name, url, opts);
+      fontReady[name] = face.load().then(f => { document.fonts.add(f); }).catch(() => { fontReady[name] = null; });
+    }
+    return fontReady[name];
+  }
+  const loadPretendard = () => loadFont('DAA Pretendard', 'url("fonts/PretendardVariable.woff2") format("woff2")', { weight: '45 920' });
+  const loadRidi = () => loadFont('DAA Ridi', 'url("fonts/RIDIBatang.woff") format("woff")', {});
+  // 글자 크기 1~5단계(3이 기본)와 굵기. 북마크 메모에만 쓴다.
+  const EXCERPT_SIZES = [0.7, 0.85, 1, 1.15, 1.3];
+  const EXCERPT_WEIGHTS = [['얇게', 300], ['보통', 400], ['중간', 500], ['굵게', 600], ['아주 굵게', 800]];
+  const EXCERPT_ALIGNS = [['왼쪽', 'left'], ['가운데', 'center'], ['오른쪽', 'right']];
+  const excerptWeightIndex = () => { const i = EXCERPT_WEIGHTS.findIndex(w => w[1] === prefs.excerptWeight); return i < 0 ? 3 : i; };
+  // 예전 선택(기본/시스템 글꼴)은 프리텐다드로 시작한다.
+  const excerptFont = () => (prefs.exFont === 'ridi' ? 'ridi' : prefs.exFont === 'system' && systemFontLoaded ? 'system' : 'pretendard');
+  const excerptAlign = () => (EXCERPT_ALIGNS.some(a => a[1] === prefs.exAlign) ? prefs.exAlign : 'left');
+  const excerptStyle = () => ({
+    family: EXCERPT_FONTS[excerptFont()],
+    // 리디바탕은 굵기가 하나뿐이라 보통 굵기로 쓴다.
+    weight: excerptFont() === 'ridi' ? 400 : EXCERPT_WEIGHTS[excerptWeightIndex()][1],
+    scale: EXCERPT_SIZES[(prefs.excerptSize || 3) - 1] || 1,
+    align: excerptAlign(),
+  });
+
+  // 구성(위에서 아래로): 북마크 메모(크게) → '파일명 | 00:00'(밝게) → 아티스트(흐리게). 묶음 전체를 세로 가운데에 둔다.
+  async function drawExcerpt(canvas, m, artUrl, st, artist) {
+    const F = st.family, k = st.scale, wt = st.weight, SANS = EXCERPT_FONTS.pretendard;
     const ctx = canvas.getContext('2d'), S = canvas.width, P = 96, W = S - P * 2;
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, S, S);
@@ -442,50 +1095,95 @@
       ctx.fillStyle = 'rgba(0,0,0,.62)';
       ctx.fillRect(0, 0, S, S);
     }
-    const memo = (m.memo || '').trim();
-    const footer = 110, timeSize = 42, gap = 34;
-    const room = S - P * 2 - footer - timeSize - gap;
-    let size = 70, lines = [];
-    for (; size >= 34; size -= 4) {
-      ctx.font = `600 ${size}px ${EXCERPT_FONT}`;
-      lines = memo ? wrapText(ctx, memo, W) : [];
-      if (lines.length * size * 1.45 <= room) break;
-    }
-    size = Math.max(size, 34);
-    ctx.font = `600 ${size}px ${EXCERPT_FONT}`;
-    const lineHeight = size * 1.45, maxLines = Math.floor(room / lineHeight);
-    if (lines.length > maxLines) {
-      lines = lines.slice(0, maxLines);
-      lines[maxLines - 1] = fitLine(ctx, lines[maxLines - 1] + '…', W);
-    }
-    const block = timeSize + (lines.length ? gap + lines.length * lineHeight : 0);
-    let y = P + (S - P * 2 - footer - block) / 2;
+    const x = st.align === 'center' ? S / 2 : st.align === 'right' ? S - P : P;
+    ctx.textAlign = st.align;
     ctx.textBaseline = 'top';
-    ctx.fillStyle = 'rgba(255,255,255,.8)';
-    ctx.font = `700 ${timeSize}px ${EXCERPT_FONT}`;
-    ctx.fillText(`[${fmt(m.position)}]`, P, y);
-    y += timeSize + gap;
+    // 아래 두 줄의 크기. 미리보기(폭 약 370px)에서 15px쯤으로 보이는 크기다. 자간은 살짝 좁힌다.
+    const metaSize = 44, subSize = 44, metaGap = 16, gap = 64, TIGHT = '-1px';
+    const metaH = metaSize * 1.25 + (artist ? metaGap + subSize * 1.25 : 0);
+    const memo = (m.memo || '').trim();
+    const room = S - P * 2 - metaH - gap;
+    // 크기 단계가 글자 크기를 정한다. 메모가 길면 조금(85%까지)만 줄이고, 그래도 넘치면 끝을 말줄임한다.
+    const maxSize = Math.round(70 * k), minSize = Math.round(maxSize * 0.85);
+    let size = maxSize;
+    for (; size > minSize; size -= 4) {
+      ctx.font = `${wt} ${size}px ${F}`;
+      if (!memo || wrapText(ctx, memo, W).length * size * 1.5 <= room) break;
+    }
+    size = Math.max(size, minSize);
+    ctx.font = `${wt} ${size}px ${F}`;
+    const lineHeight = size * 1.5, maxLines = Math.max(1, Math.floor(room / lineHeight));
+    const lines = memo ? wrapMemo(ctx, memo, W, maxLines) : [];
+    const block = (lines.length ? lines.length * lineHeight + gap : 0) + metaH;
+    let y = (S - block) / 2;
+    // 북마크 메모: 가장 진하게
     ctx.fillStyle = '#fff';
-    ctx.font = `600 ${size}px ${EXCERPT_FONT}`;
-    for (const line of lines) { ctx.fillText(line, P, y); y += lineHeight; }
-    ctx.fillStyle = 'rgba(255,255,255,.3)';
-    ctx.fillRect(P, S - P - 74, 64, 3);
-    ctx.fillStyle = 'rgba(255,255,255,.82)';
-    ctx.font = `500 34px ${EXCERPT_FONT}`;
-    ctx.fillText(fitLine(ctx, m.title, W), P, S - P - 46);
+    for (const line of lines) { ctx.fillText(line, x, y); y += lineHeight; }
+    if (lines.length) y += gap;
+    // 파일명 │ 시간: 밝게, 보통보다 한 단계 굵게. 가운데 막대는 얇고 흐리게, 양옆에 여백을 둔다.
+    ctx.letterSpacing = TIGHT;
+    ctx.font = `500 ${metaSize}px ${SANS}`;
+    ctx.textAlign = 'left';
+    const time = fmt(m.position), barGap = 22, barW = 2;
+    const timeW = ctx.measureText(time).width;
+    const name = fitLine(ctx, m.title, W - timeW - barGap * 2 - barW);
+    const nameW = ctx.measureText(name).width, total = nameW + barGap * 2 + barW + timeW;
+    const lx = st.align === 'center' ? (S - total) / 2 : st.align === 'right' ? S - P - total : P;
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    ctx.fillText(name, lx, y);
+    ctx.fillText(time, lx + nameW + barGap * 2 + barW, y);
+    ctx.fillStyle = 'rgba(255,255,255,.32)';
+    ctx.fillRect(lx + nameW + barGap, y + metaSize * 0.2, barW, metaSize * 0.74);
+    y += metaSize * 1.25 + metaGap;
+    // 아티스트: 흐리게, 얇게
+    if (artist) {
+      ctx.textAlign = st.align;
+      ctx.fillStyle = 'rgba(255,255,255,.55)';
+      ctx.font = `400 ${subSize}px ${SANS}`;
+      ctx.fillText(fitLine(ctx, artist, W), x, y);
+    }
+    ctx.letterSpacing = '0px';
+    ctx.textAlign = 'left';
   }
   // 배경은 앨범아트가 기본이고, 고른 이미지는 이번 내보내기에만 쓴다.
-  let excerptMark = null, excerptArt = null, excerptImage = null;
-  const excerptFont = () => (systemFontLoaded ? prefs.excerptFont || 'system' : 'basic');
-  async function redrawExcerpt() {
-    await drawExcerpt($('excerptCanvas'), excerptMark, excerptImage || excerptArt, EXCERPT_FONTS[excerptFont()]);
-    const fonts = $('excerptFonts'); fonts.textContent = '';
-    for (const [key, name] of [['basic', '기본 글꼴'], ['system', '시스템 글꼴']]) {
-      const b = el('button', 'chip' + (excerptFont() === key ? ' on' : ''), name);
-      b.disabled = key === 'system' && !systemFontLoaded;
-      b.onclick = () => { prefs.excerptFont = key; savePrefs(); redrawExcerpt(); };
-      fonts.append(b);
+  let excerptMark = null, excerptArt = null, excerptImage = null, excerptArtist = '';
+  // < 값 > 로 넘기는 단계 조절. 끝에 닿으면 그쪽 버튼을 끈다.
+  function stepper(box, label, i, n, onStep) {
+    const [down, val, up] = box.children;
+    val.textContent = label;
+    down.disabled = i <= 0; up.disabled = i >= n - 1;
+    down.onclick = () => { if (i > 0) onStep(i - 1); };
+    up.onclick = () => { if (i < n - 1) onStep(i + 1); };
+  }
+  function chipRow(box, items, current, onPick) {
+    box.textContent = '';
+    for (const [label, value] of items) {
+      const b = el('button', 'chip' + (value === current ? ' on' : ''), label);
+      b.onclick = () => onPick(value);
+      box.append(b);
     }
+    return box;
+  }
+  async function redrawExcerpt() {
+    await Promise.all([loadPretendard(), loadRidi()]);
+    await drawExcerpt($('excerptCanvas'), excerptMark, excerptImage || excerptArt, excerptStyle(), excerptArtist);
+    // 글꼴 고르기. 시스템 글꼴은 폰 글꼴을 불러왔을 때만 고를 수 있다.
+    const pick = $('excerptFont');
+    pick.textContent = '';
+    for (const [label, value] of [['프리텐다드', 'pretendard'], ['리디바탕', 'ridi'], [systemFontLoaded ? '시스템 글꼴' : '시스템 글꼴 (불러오지 못함)', 'system']]) {
+      const o = el('option', '', label);
+      o.value = value;
+      o.disabled = value === 'system' && !systemFontLoaded;
+      pick.append(o);
+    }
+    pick.value = excerptFont();
+    pick.style.fontFamily = EXCERPT_FONTS[excerptFont()];
+    pick.onchange = () => { prefs.exFont = pick.value; savePrefs(); redrawExcerpt(); };
+    chipRow($('excerptAligns'), EXCERPT_ALIGNS, excerptAlign(), v => { prefs.exAlign = v; savePrefs(); redrawExcerpt(); });
+    const size = prefs.excerptSize || 3, wi = excerptWeightIndex(), ridi = excerptFont() === 'ridi';
+    stepper($('excerptSize'), String(size), size - 1, EXCERPT_SIZES.length, i => { prefs.excerptSize = i + 1; savePrefs(); redrawExcerpt(); });
+    if (ridi) stepper($('excerptWeight'), '한 가지', 0, 1, () => {});
+    else stepper($('excerptWeight'), EXCERPT_WEIGHTS[wi][0], wi, EXCERPT_WEIGHTS.length, i => { prefs.excerptWeight = EXCERPT_WEIGHTS[i][1]; savePrefs(); redrawExcerpt(); });
     const bgs = $('excerptBgs'); bgs.textContent = '';
     const art = el('button', 'chip' + (excerptImage ? '' : ' on'), excerptArt ? '앨범아트' : '기본 배경');
     art.onclick = () => { setExcerptImage(null); redrawExcerpt(); };
@@ -509,8 +1207,15 @@
   async function openExcerpt(m) {
     excerptMark = m;
     setExcerptImage(null);
-    const i = trackIndexOf(m);
-    excerptArt = i >= 0 ? await B.getArt(folder.tracks[i].uri).catch(() => null) : null;
+    const g = marksScope(), i = g ? trackIndexOf(m, g) : -1, t = i >= 0 ? g.tracks[i] : null;
+    excerptArt = t ? await B.getArt(t.uri).catch(() => null) : null;
+    // 아티스트: 트랙 정보에 있으면 그것을, 없으면 태그에서 읽는다.
+    excerptArtist = (t && t.artist) || '';
+    if (t && !excerptArtist) {
+      const info = await tagsOf(t.uri);
+      const a = info && info.tags.find(x => x.label === '아티스트');
+      excerptArtist = a ? a.value : '';
+    }
     await redrawExcerpt();
     $('excerptMenu').hidden = false;
   }
@@ -526,6 +1231,276 @@
   };
   $('excerptShare').onclick = () => { B.copyImage(excerptData()).then(() => toast('이미지를 클립보드에 복사했습니다.'), () => toast('복사하지 못했습니다.')); };
 
+  // ---- 북마크 여러 개를 이미지로 (트랙 가이드처럼) ----
+  // 순서: 제목(직접 입력) → 부(1부·2부… 폴더 이름) → 트랙 → '00:00  북마크 내용'. 파일 경로는 넣지 않는다.
+  // 위쪽 탭: '전체'는 모든 부를 한 이미지에, '1부'·'2부'는 그 부만. 폴더가 하나면 '전체'만 있다.
+  // 이미지 길이는 내용만큼 늘어나고, 너무 길면(캔버스 한계) 여러 장으로 이어서 나눈다.
+  // 배경: 단색(색 고르기) / 앨범아트(첫 북마크의 앨범아트) / 고른 이미지(이번 내보내기에만).
+  const GUIDE_W = 1080, GUIDE_P = 88, GUIDE_MAX_H = 12000, GUIDE_IW = GUIDE_W - GUIDE_P * 2;
+  const GUIDE_COLORS = ['#141418', '#1f2a44', '#3a2a4f', '#24402f', '#5a2330', '#f4efe6', '#ffd6e7', '#e3effb'];
+  let guide = null; // { groups, title, tabs, tab, pages, page, bg, image, arts }
+  const guideColor = () => (/^#[0-9a-f]{6}$/i.test(prefs.guideColor || '') ? prefs.guideColor : GUIDE_COLORS[0]);
+  function isLight(hex) {
+    const n = parseInt(hex.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6;
+  }
+  const lastSeg = label => label.split('/').filter(Boolean).pop() || label;
+  const gctx = document.createElement('canvas').getContext('2d');
+  function gText(font, text, width, max) {
+    gctx.font = font;
+    let ls = wrapText(gctx, text, width).filter((l, i, a) => l || a.length === 1);
+    if (max && ls.length > max) { ls = ls.slice(0, max); ls[max - 1] = fitLine(gctx, ls[max - 1] + '…', width); }
+    return ls;
+  }
+  // 블록 = { h, items: [{ font, a(흐림), x, y, lines, lh } | { rule, x, y, w, a }] }. 줄은 블록 안의 y에서 시작한다.
+  const trackCount = items => new Set(items.map(m => m.title)).size;
+  // 맨 위: 직접 적은 제목과 '2부 · 트랙 12개 · 북마크 30개'
+  function guideHead(tab) {
+    const S = EXCERPT_FONTS.pretendard, items = [], all = tab.sections.flatMap(s => s.items);
+    let y = 0;
+    const t = gText(`800 66px ${S}`, guide.title || ' ', GUIDE_IW, 3);
+    items.push({ font: `800 66px ${S}`, a: 1, x: GUIDE_P, y, lines: t, lh: 86 }); y += t.length * 86 + 14;
+    const parts = tab.sections.length > 1 ? `${tab.sections.length}부 · ` : '';
+    items.push({ font: `400 32px ${S}`, a: 0.55, x: GUIDE_P, y, lines: [`${parts}트랙 ${trackCount(all)}개 · 북마크 ${all.length}개`], lh: 44 }); y += 44 + 40;
+    items.push({ rule: true, x: GUIDE_P, y, w: GUIDE_IW, a: 0.18 }); y += 10;
+    return { h: y, items };
+  }
+  function guideCont() {
+    const S = EXCERPT_FONTS.pretendard;
+    const lines = gText(`600 34px ${S}`, `${guide.title || '북마크'} (이어서)`, GUIDE_IW, 1);
+    return { h: 46 + 20, items: [{ font: `600 34px ${S}`, a: 0.55, x: GUIDE_P, y: 0, lines, lh: 46 }] };
+  }
+  // 부 머리: 작은 '1부 · 트랙 5개' 아래에 폴더 이름(경로 없이 이름만)
+  function guideSection(sec) {
+    const S = EXCERPT_FONTS.pretendard, items = [];
+    let y = 64;
+    const tag = `${sec.no ? sec.no + '부 · ' : ''}트랙 ${trackCount(sec.items)}개`;
+    items.push({ font: `700 30px ${S}`, a: 0.6, x: GUIDE_P, y, lines: [tag], lh: 40 }); y += 46;
+    const lines = gText(`800 46px ${S}`, sec.name, GUIDE_IW, 2);
+    items.push({ font: `800 46px ${S}`, a: 1, x: GUIDE_P, y, lines, lh: 60 }); y += lines.length * 60 + 16;
+    items.push({ rule: true, x: GUIDE_P, y, w: GUIDE_IW, a: 0.12 });
+    return { h: y + 10, glue: true, items };
+  }
+  function guideTrack(title, first) {
+    const S = EXCERPT_FONTS.pretendard, lines = gText(`700 38px ${S}`, title, GUIDE_IW, 2), y = first ? 40 : 56;
+    return { h: y + lines.length * 52 + 16, glue: true, items: [{ font: `700 38px ${S}`, a: 0.95, x: GUIDE_P, y, lines, lh: 52 }] };
+  }
+  function guideMark(m, tw) {
+    const S = EXCERPT_FONTS.pretendard, memo = (m.memo || '').trim();
+    const lines = memo ? gText(`400 34px ${S}`, memo, GUIDE_IW - tw) : [];
+    return {
+      h: Math.max(1, lines.length) * 51 + 14,
+      items: [
+        { font: `600 34px ${S}`, a: 0.62, x: GUIDE_P, y: 0, lines: [fmt(m.position)], lh: 51 },
+        { font: `400 34px ${S}`, a: 1, x: GUIDE_P + tw, y: 0, lines, lh: 51 },
+      ],
+    };
+  }
+  function guideFoot() {
+    const d = new Date();
+    return { h: 64 + 36, items: [{ font: `500 26px ${EXCERPT_FONTS.pretendard}`, a: 0.35, x: GUIDE_P, y: 64, lines: [`DIV AUDIO APP · ${d.getFullYear()}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}`], lh: 36 }] };
+  }
+  // 탭 하나를 블록으로 쌓고, 한 장의 한계를 넘으면 다음 장으로 넘긴다. 부 머리와 트랙 제목은 다음 줄과 같은 장에 둔다.
+  function paginate(tab) {
+    const all = tab.sections.flatMap(s => s.items);
+    gctx.font = `600 34px ${EXCERPT_FONTS.pretendard}`;
+    const tw = Math.max(...all.map(m => gctx.measureText(fmt(m.position)).width)) + 36;
+    const blocks = [guideHead(tab)];
+    for (const sec of tab.sections) {
+      // 폴더가 하나이고 제목이 폴더 이름과 같으면 부 머리를 빼서 같은 이름이 두 번 나오지 않게 한다.
+      const head = !(guide.groups.length === 1 && guide.title.trim() === sec.name);
+      if (head) blocks.push(guideSection(sec));
+      let last = null, first = !head;
+      for (const m of sec.items) {
+        if (m.title !== last) { blocks.push(guideTrack(m.title, first)); last = m.title; first = false; }
+        blocks.push(guideMark(m, tw));
+      }
+    }
+    const foot = guideFoot(), limit = GUIDE_MAX_H - GUIDE_P * 2 - foot.h, pages = [];
+    let cur = { blocks: [], h: 0 };
+    blocks.forEach((b, i) => {
+      const need = b.h + (b.glue && blocks[i + 1] ? blocks[i + 1].h : 0);
+      if (cur.blocks.length > 1 && cur.h + need > limit) { pages.push(cur); const c = guideCont(); cur = { blocks: [c], h: c.h }; }
+      cur.blocks.push(b); cur.h += b.h;
+    });
+    cur.blocks.push(foot); cur.h += foot.h;
+    pages.push(cur);
+    return pages.map((p, i) => ({ part: tab, blocks: p.blocks, height: Math.ceil(p.h + GUIDE_P * 2), idx: i, of: pages.length }));
+  }
+  // 탭: '전체'(모든 부) + 폴더가 둘 이상이면 '1부'·'2부'…
+  function buildGuide() {
+    const g = guide.groups, many = g.length > 1;
+    const sections = g.map((x, i) => ({ no: many ? i + 1 : null, name: lastSeg(x.label), items: x.items }));
+    guide.tabs = [{ key: 'all', label: '전체', uri: g[0].items[0].uri, sections }];
+    if (many) sections.forEach(s => guide.tabs.push({ key: 'p' + s.no, label: `${s.no}부`, uri: s.items[0].uri, sections: [s] }));
+    if (!guide.tabs.some(t => t.key === guide.tab)) guide.tab = 'all';
+    const tab = guide.tabs.find(t => t.key === guide.tab);
+    guide.pages = paginate(tab);
+    guide.page = Math.min(guide.page || 0, guide.pages.length - 1);
+  }
+  async function guideArts() {
+    for (const p of guide.tabs) {
+      if (!p.uri || guide.arts.has(p.uri)) continue;
+      guide.arts.set(p.uri, await B.getArt(p.uri).catch(() => null));
+    }
+  }
+  async function drawGuide(canvas, page) {
+    await loadPretendard();
+    const H = Math.max(GUIDE_W, page.height);
+    canvas.width = GUIDE_W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    const url = guide.bg === 'image' ? guide.image : guide.bg === 'art' ? guide.arts.get(page.part.uri) : null;
+    const img = url ? await loadImage(url) : null;
+    let light = false;
+    if (img) {
+      // 길쭉한 이미지라 많이 확대되므로 흐리게 깔고 어둡게 덮어 글자를 읽기 쉽게 한다.
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, GUIDE_W, H);
+      const sc = Math.max(GUIDE_W / img.width, H / img.height) * 1.08, w = img.width * sc, h = img.height * sc;
+      ctx.filter = 'blur(22px)';
+      ctx.drawImage(img, (GUIDE_W - w) / 2, (H - h) / 2, w, h);
+      ctx.filter = 'none';
+      ctx.fillStyle = 'rgba(0,0,0,.58)';
+      ctx.fillRect(0, 0, GUIDE_W, H);
+    } else {
+      const c = guideColor();
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, GUIDE_W, H);
+      light = isLight(c);
+    }
+    const ink = light ? '28,28,32' : '255,255,255';
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    ctx.letterSpacing = '-0.5px';
+    // 내용이 정사각형보다 짧으면 세로 가운데에 둔다.
+    let y = GUIDE_P + Math.max(0, (H - page.height) / 2);
+    for (const b of page.blocks) {
+      for (const it of b.items) {
+        ctx.fillStyle = `rgba(${ink},${it.a})`;
+        if (it.rule) { ctx.fillRect(it.x, y + it.y, it.w, 2); continue; }
+        ctx.font = it.font;
+        it.lines.forEach((line, i) => ctx.fillText(line, it.x, y + it.y + i * it.lh));
+      }
+      y += b.h;
+    }
+    ctx.letterSpacing = '0px';
+  }
+  const guideName = p => `북마크_${guide.title.trim() || exportTitle()}_${p.part.label}${p.of > 1 ? `_${p.idx + 1}` : ''}.jpg`.replace(/[\\/:*?"<>|]/g, '_');
+  async function redrawGuide() {
+    const pages = guide.pages, cur = pages[guide.page], tab = cur.part;
+    $('guideCount').textContent = `${tab.label} · 이미지 ${pages.length}장`;
+    // 위쪽 탭: 전체 / 1부 / 2부… 고른 탭이 여러 장이면 그 탭을 '전체 (1/2)'처럼 장마다 나눠 보여 준다.
+    const chips = [];
+    for (const t of guide.tabs) {
+      if (t.key === guide.tab && pages.length > 1) pages.forEach((p, i) => chips.push([`${t.label} (${i + 1}/${pages.length})`, `${t.key}#${i}`]));
+      else chips.push([t.label, `${t.key}#0`]);
+    }
+    const tabs = $('guidePages');
+    chipRow(tabs, chips, `${guide.tab}#${guide.page}`, v => {
+      const [key, i] = v.split('#');
+      if (key !== guide.tab) { guide.tab = key; guide.page = 0; buildGuide(); } else guide.page = Number(i);
+      $('guideView').scrollTop = 0;
+      redrawGuide();
+    });
+    tabs.hidden = chips.length < 2;
+    const bgs = $('guideBgs'); bgs.textContent = '';
+    for (const [label, value] of [['단색', 'color'], ['앨범아트', 'art'], [guide.image ? '다른 이미지' : '이미지 선택', 'image']]) {
+      const b = el('button', 'chip' + (guide.bg === value ? ' on' : ''), label);
+      b.onclick = async () => {
+        if (value === 'image') { $('guideFile').click(); return; }
+        guide.bg = value; prefs.guideBg = value; savePrefs();
+        if (value === 'art') await guideArts();
+        redrawGuide();
+      };
+      bgs.append(b);
+    }
+    const colors = $('guideColors'); colors.textContent = '';
+    colors.hidden = guide.bg !== 'color';
+    for (const c of GUIDE_COLORS) {
+      const b = el('button', 'swatch' + (c === guideColor() ? ' on' : ''));
+      b.style.background = c;
+      b.setAttribute('aria-label', '배경색 ' + c);
+      b.onclick = () => { prefs.guideColor = c; savePrefs(); redrawGuide(); };
+      colors.append(b);
+    }
+    // 직접 고르기: 무지개 동그라미를 누르면 색 고르기 창이 열린다.
+    const own = el('label', 'swatch custom' + (GUIDE_COLORS.includes(guideColor()) ? '' : ' on'));
+    own.setAttribute('aria-label', '배경색 직접 고르기');
+    if (!GUIDE_COLORS.includes(guideColor())) own.style.setProperty('--own', guideColor());
+    const input = el('input');
+    input.type = 'color'; input.value = guideColor();
+    input.oninput = () => { prefs.guideColor = input.value; savePrefs(); redrawGuide(); };
+    own.append(input);
+    colors.append(own);
+    await drawGuide($('guideCanvas'), cur);
+  }
+  $('guideFile').onchange = async () => {
+    const file = $('guideFile').files[0];
+    $('guideFile').value = '';
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    if (!await loadImage(url)) { URL.revokeObjectURL(url); toast('이 이미지는 열 수 없습니다.'); return; }
+    if (guide.image) URL.revokeObjectURL(guide.image);
+    guide.image = url; guide.bg = 'image';
+    redrawGuide();
+  };
+  async function openGuide() {
+    if (!exporting || !exporting.list || !exporting.list.length) return;
+    const bg = prefs.guideBg === 'art' ? 'art' : 'color';
+    const groups = exportGroups(exporting.list);
+    // 제목 기본값: 폴더 하나면 그 이름, 여러 폴더면 내보내기 범위 이름. 사용자가 바꿀 수 있다.
+    const title = groups.length === 1 ? lastSeg(groups[0].label) : exportTitle() === '전체' ? '북마크 모음' : exportTitle();
+    guide = { groups, title, tab: 'all', page: 0, bg, image: null, arts: new Map() };
+    $('guideTitle').value = title;
+    await loadPretendard(); // 줄바꿈을 재기 전에 글꼴이 있어야 한다.
+    buildGuide();
+    if (bg === 'art') await guideArts();
+    $('exportMenu').hidden = true;
+    $('guideMenu').hidden = false;
+    $('guideView').scrollTop = 0;
+    await redrawGuide();
+  }
+  BOTTOM_SHEETS.guideMenu = () => {
+    $('guideMenu').hidden = true;
+    if (guide && guide.image) URL.revokeObjectURL(guide.image);
+    guide = null;
+  };
+  $('exportImage').onclick = openGuide;
+  // 제목을 고치면 줄바꿈이 달라지니 장을 다시 나누고 그린다. 타자 치는 동안은 잠깐 기다린다.
+  let guideTitleTimer = 0;
+  $('guideTitle').oninput = () => {
+    if (!guide) return;
+    guide.title = $('guideTitle').value;
+    clearTimeout(guideTitleTimer);
+    guideTitleTimer = setTimeout(() => { if (guide) { buildGuide(); redrawGuide(); } }, 180);
+  };
+  $('guideTitle').onkeydown = e => { if (e.key === 'Enter') $('guideTitle').blur(); };
+  const guideData = canvas => canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+  $('guideSave').onclick = async () => {
+    const btn = $('guideSave'), canvas = document.createElement('canvas');
+    btn.disabled = true;
+    let saved = 0;
+    try {
+      for (const p of guide.pages) {
+        btn.textContent = `저장 중 ${saved + 1}/${guide.pages.length}`;
+        await drawGuide(canvas, p);
+        await B.saveImage(guideName(p), guideData(canvas));
+        saved++;
+      }
+      toast(`이미지 ${saved}장을 ` + (isIOS ? '사진 앱에 저장했습니다.' : '갤러리의 DAA 앨범에 저장했습니다.'));
+    } catch (e) {
+      toast(saved ? `${saved}장까지 저장하고 멈췄습니다.` : e.message || '이미지를 저장하지 못했습니다.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '저장하기';
+      canvas.width = canvas.height = 0;
+    }
+  };
+  $('guideShare').onclick = () => {
+    const p = guide.pages[guide.page];
+    B.shareFile(guideName(p), 'image/jpeg', { data: guideData($('guideCanvas')) }).catch(() => toast('공유하지 못했습니다.'));
+  };
+
   // ---- 북마크 백업과 들여오기 ----
   async function backupText() {
     const list = marks();
@@ -536,6 +1511,7 @@
     }, null, 2);
   }
   const backupName = () => `DAA_북마크백업_${stamp()}.json`;
+  if (isIOS || B.web) $('btnBackupSave').textContent = '전체 백업 파일 저장 (파일 앱)';
   $('btnBackupSave').onclick = async () => {
     if (!marks().length) { toast('저장된 북마크가 없습니다.'); return; }
     try {
@@ -604,7 +1580,7 @@
     if (!opened) return;
     const places = new Map();
     const titlesAt = path => {
-      if (!places.has(path)) places.set(path, B.listDir(path).then(r => new Set((r.tracks || []).map(t => t.title)), () => new Set()));
+      if (!places.has(path)) places.set(path, listDir(path, true).then(r => new Set((r.tracks || []).map(t => t.title)), () => new Set()));
       return places.get(path);
     };
     const sameLength = (m, t) => !m.duration || !t.duration || Math.abs(m.duration - t.duration) <= LENGTH_SLACK_MS;
@@ -640,9 +1616,9 @@
         if (fitsIn(m, t)) { attachMark(all, m, t); linked++; } else tooLong++;
       }
     };
-    if (named.length && confirm(`경로가 달라 찾지 못한 북마크가 ${named.length}개 있습니다.\n파일 이름이 같은 곡에 시간과 메모를 붙일까요?`)) attachAll(named, namesake);
+    if (named.length && confirm(`경로가 달라 찾지 못한 북마크가 ${named.length}개 있습니다.\n파일 이름이 같은 트랙에 시간과 메모를 붙일까요?`)) attachAll(named, namesake);
     const now = track();
-    if (rest.length && now && confirm(`파일 이름도 다른 북마크가 ${rest.length}개 있습니다.\n지금 곡 '${now.title}'에 시간과 메모를 붙일까요?`)) attachAll(rest, () => now);
+    if (rest.length && now && confirm(`파일 이름도 다른 북마크가 ${rest.length}개 있습니다.\n지금 트랙 '${now.title}'에 시간과 메모를 붙일까요?`)) attachAll(rest, () => now);
     save('bookmarks', all);
     return { linked, tooLong };
   }
@@ -657,10 +1633,10 @@
       await locateZips(marks());
       const added = mergeMarks(list), skipped = list.length - added;
       const { linked, tooLong } = relinkMarks(list);
-      toast(`북마크 ${added}개를 가져왔습니다.` + (skipped ? ` (중복 ${skipped}개 제외)` : '') + (linked ? ` ${linked}개는 곡에 다시 연결했습니다.` : '') + (tooLong ? ` ${tooLong}개는 곡 길이를 넘어서 연결하지 않았습니다.` : ''));
+      toast(`북마크 ${added}개를 가져왔습니다.` + (skipped ? ` (중복 ${skipped}개 제외)` : '') + (linked ? ` ${linked}개는 트랙에 다시 연결했습니다.` : '') + (tooLong ? ` ${tooLong}개는 트랙 길이를 넘어서 연결하지 않았습니다.` : ''));
       if (!$('sheet').hidden) renderSheet();
     } catch (e) {
-      toast(e.message === 'folder' ? '폴더 표시가 없는 파일입니다. 해당 폴더의 곡을 재생한 뒤 들여와 주세요.' : '북마크 파일이 아닙니다.');
+      toast(e.message === 'folder' ? '폴더 표시가 없는 파일입니다. 해당 폴더의 트랙을 재생한 뒤 들여와 주세요.' : '북마크 파일이 아닙니다.');
     }
   }
   $('btnImport').onclick = importMarks;
@@ -669,7 +1645,7 @@
   // ---- 취침 예약 ----
   const SLEEP_CHOICES = [10, 15, 30, 45, 60, 90];
   function sleepText() {
-    if (sleepEnd) return '곡 끝';
+    if (sleepEnd) return '트랙 끝';
     const left = sleepUntil - Date.now();
     return left > 0 ? fmt(left + 999) : '';
   }
@@ -678,13 +1654,13 @@
     $('sleepLabel').textContent = text || '취침';
     $('btnSleep').classList.toggle('on', !!text);
     if ($('sleepMenu').hidden) return;
-    $('sleepStatus').textContent = sleepEnd ? '이 곡이 끝나면 멈춥니다.' : text ? `${text} 뒤에 멈춥니다.` : '설정된 예약이 없습니다.';
+    $('sleepStatus').textContent = sleepEnd ? '이 트랙이 끝나면 멈춥니다.' : text ? `${text} 뒤에 멈춥니다.` : '설정된 예약이 없습니다.';
   }
   setInterval(renderSleepLabel, 1000);
   function setSleep(minutes, endOfTrack) {
     B.setSleep(minutes * 60000, !!endOfTrack);
     $('sleepMenu').hidden = true;
-    toast(endOfTrack ? '이 곡이 끝나면 멈춥니다.' : minutes ? `${minutes}분 뒤에 멈춥니다.` : '취침 예약을 껐습니다.');
+    toast(endOfTrack ? '이 트랙이 끝나면 멈춥니다.' : minutes ? `${minutes}분 뒤에 멈춥니다.` : '취침 예약을 껐습니다.');
   }
   function openSleep() {
     const box = $('sleepChoices'); box.textContent = '';
@@ -693,7 +1669,7 @@
       b.onclick = () => setSleep(min);
       box.append(b);
     }
-    const end = el('button', 'chip', '이 곡 끝까지');
+    const end = el('button', 'chip', '이 트랙 끝까지');
     end.onclick = () => setSleep(0, true);
     const custom = el('input', 'chip');
     custom.type = 'number'; custom.inputMode = 'numeric'; custom.placeholder = '직접(분)';
@@ -711,9 +1687,15 @@
   $('btnSleep').onclick = openSleep;
   $('btnInfo').onclick = () => { if (track()) openInfo(track()); };
 
-  function openSheet(mode) { sheetMode = mode; renderSheet(); show('sheet'); }
+  function openSheet(mode) { sheetMode = mode; renderSheet(); show('sheet'); $('sheetList').scrollTop = 0; sheetBar(); }
+  // 목록을 다시 그린 뒤 오른쪽 스크롤바 길이를 맞춘다. 화면에 붙은 뒤에 재야 해서 한 박자 늦춘다.
   function renderSheet() {
+    drawSheet();
+    requestAnimationFrame(() => sheetBar());
+  }
+  function drawSheet() {
     const ul = $('sheetList'); ul.textContent = '';
+    if ($('sheetProg')) $('sheetProg').hidden = true;
     $('btnExport').hidden = $('btnImportSheet').hidden = true;
     $('sheetTitle').textContent = '북마크 리스트';
     $('sheetPath').textContent = '';
@@ -729,11 +1711,64 @@
       ul.append(li);
     }
   }
+  // 재생목록의 북마크는 그 재생목록을 열어 해당 트랙의 위치부터 재생한다.
   function jumpTo(m) {
-    const i = trackIndexOf(m);
+    const g = marksScope(), i = trackIndexOf(m, g);
     if (i < 0) { alert('파일을 찾을 수 없습니다.'); return; }
-    B.skipTo(i, m.position); B.play(); show('player');
+    if (folder && folder.path === g.path) { B.skipTo(i, m.position); B.play(); show('player'); }
+    else openFolder(g, i, m.position, true);
   }
+  $('timeDur').onclick = () => { prefs.showLeft = !prefs.showLeft; savePrefs(); renderProgress(); };
+  $('folderTime').onclick = () => { prefs.showFolderLeft = !prefs.showFolderLeft; savePrefs(); renderProgress(); };
+  $('btnCollMarks').onclick = () => { if (sheetColl && sheetColl.playlist) openSheet('collMarks'); };
+  // 재생목록 메뉴(이름 바꾸기, 순서 변경, 삭제)는 목록의 … 버튼과 재생목록 안의 위쪽 바에 있다.
+  $('btnCollMenu').innerHTML = ICONS.more;
+
+
+  // ---- 오른쪽 스크롤바 ----
+  // 목록이 길면 오른쪽 끝에 막대를 띄운다. 스크롤하는 동안 보이고, 잡고 끌면 그 위치로 바로 간다.
+  function fastScroll(list, bar) {
+    const thumb = bar.firstElementChild;
+    let hideTimer = 0, grab = 0, held = null;
+    const update = () => {
+      const max = list.scrollHeight - list.clientHeight;
+      bar.hidden = !list.clientHeight || max < list.clientHeight * 0.5;
+      if (bar.hidden) return;
+      const h = bar.clientHeight, th = Math.max(36, h * list.clientHeight / list.scrollHeight);
+      thumb.style.height = th + 'px';
+      thumb.style.top = (max ? list.scrollTop / max : 0) * (h - th) + 'px';
+    };
+    const flash = () => {
+      update();
+      bar.classList.add('show');
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => bar.classList.remove('show'), 1500);
+    };
+    list.addEventListener('scroll', flash, { passive: true });
+    const seek = e => {
+      const r = bar.getBoundingClientRect(), th = thumb.offsetHeight;
+      const ratio = Math.min(1, Math.max(0, (e.clientY - r.top - grab) / Math.max(1, r.height - th)));
+      list.scrollTop = ratio * (list.scrollHeight - list.clientHeight);
+    };
+    bar.addEventListener('pointerdown', e => {
+      if (e.button > 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const t = thumb.getBoundingClientRect();
+      grab = e.clientY >= t.top && e.clientY <= t.bottom ? e.clientY - t.top : t.height / 2;
+      held = e.pointerId;
+      try { bar.setPointerCapture(e.pointerId); } catch { /* 이미 끝난 터치 */ }
+      bar.classList.add('drag');
+      seek(e);
+    });
+    bar.addEventListener('pointermove', e => { if (e.pointerId === held) seek(e); });
+    const end = e => { if (e.pointerId !== held) return; held = null; bar.classList.remove('drag'); flash(); };
+    bar.addEventListener('pointerup', end);
+    bar.addEventListener('pointercancel', end);
+    new ResizeObserver(update).observe(list);
+    return update;
+  }
+  const sheetBar = fastScroll($('sheetList'), $('sheetScroll'));
+  const pickScrollBar = fastScroll($('pickList'), $('pickScroll'));
 
   // ---- 북마크 입력 ----
   function openDialog(m) {
@@ -750,7 +1785,7 @@
   $('markCancel').onclick = () => { $('dialog').hidden = true; };
   $('markForm').onsubmit = e => {
     e.preventDefault();
-    const ref = editing ? folder.tracks[trackIndexOf(editing)] : track();
+    const ref = editing ? (g => g && g.tracks[trackIndexOf(editing, g)])(marksScope()) : track();
     const ms = parseTime($('markTime').value);
     if (ms === null || (ref && ms > ref.duration)) { $('markError').hidden = false; return; }
     const all = marks(), memo = $('markMemo').value.trim();
@@ -813,7 +1848,40 @@
   }
   function setSkip(key, value, chipsId, valueId) {
     prefs[key] = value;
-    savePrefs(); applySkipLabels(); renderSkip(key, chipsId, valueId);
+    savePrefs(); applySkipLabels(); renderSkip(key, chipsId, valueId); syncWidget();
+  }
+  // 홈 화면 위젯이 앱과 같은 테마 색과 건너뛰기 초를 쓰게 한다.
+  function syncWidget() {
+    if (B.widgetPrefs) B.widgetPrefs({ theme: prefs.theme, back: prefs.skipBack, fwd: prefs.skipFwd }).catch(() => {});
+  }
+  // 위젯에서 누른 북마크를 가져와 합치고, 위젯의 재생 버튼으로 열렸으면 재생한다.
+  async function takeWidget() {
+    if (!B.takeWidget) return;
+    const r = await B.takeWidget().catch(() => null);
+    if (!r) return;
+    const list = r.marks || [];
+    if (list.length) {
+      const all = marks();
+      for (const w of list) {
+        const t = folder && folder.tracks.find(x => x.uri === w.uri);
+        all.push({
+          id: w.at + '-' + Math.random().toString(36).slice(2, 7),
+          folder: (t && t.dir) || w.folder || (folder && folder.path) || '',
+          uri: w.uri, title: (t && t.title) || w.title, position: w.position, memo: '',
+          duration: (t && t.duration) || w.duration || 0,
+        });
+      }
+      save('bookmarks', all);
+      toast(`위젯에서 추가한 북마크 ${list.length}개를 저장했습니다.`);
+      if (!$('sheet').hidden) renderSheet();
+    }
+    if (r.play && folder && !playing) B.play();
+    // 알림·퀵패널의 미디어 카드로 열었으면 재생 화면으로 간다.
+    if (r.player && folder) {
+      for (const id of ['guideMenu', 'excerptMenu', 'recapMenu', 'markMenu', 'sleepMenu', 'exportMenu', 'info', 'licenses', 'itemMenu', 'tagEditor', 'speedMenu']) if (!$(id).hidden) closeBottom(id);
+      $('dialog').hidden = $('nameDialog').hidden = true;
+      show('player');
+    }
   }
 
   function applyEq() {
@@ -828,8 +1896,8 @@
     for (const name of [...Object.keys(EQ_PRESETS), ...(prefs.eqPreset === '사용자' ? ['사용자'] : [])]) {
       const b = el('button', 'chip' + (name === prefs.eqPreset ? ' on' : ''), name);
       b.onclick = () => {
-        if (name === '사용자') return;
-        prefs.eqPreset = name; prefs.eqGains = EQ_PRESETS[name].slice(); prefs.eqOn = true;
+        if (name === '사용자' || !prefs.eqOn) return;
+        prefs.eqPreset = name; prefs.eqGains = EQ_PRESETS[name].slice();
         renderEq();
       };
       box.append(b);
@@ -859,12 +1927,12 @@
           const g = Math.round(EQ_RANGE - ratio * EQ_RANGE * 2);
           if (g === prefs.eqGains[i]) return;
           prefs.eqGains[i] = g;
-          prefs.eqOn = true;
           if (prefs.eqPreset !== '사용자') { prefs.eqPreset = '사용자'; renderEqPresets(); }
           drawBand(i);
           applyEq();
         };
-        band.onpointerdown = e => { band.setPointerCapture(e.pointerId); move(e); };
+        // 꺼져 있으면 막대를 건드려도 아무 일도 하지 않는다. (스위치로 켠 뒤에 조절)
+        band.onpointerdown = e => { if (!prefs.eqOn) return; band.setPointerCapture(e.pointerId); move(e); };
         band.onpointermove = e => { if (band.hasPointerCapture(e.pointerId)) move(e); };
         box.append(band);
       });
@@ -893,7 +1961,7 @@
     savePrefs();
     $('gestureToggle').classList.toggle('on', prefs.gestures);
   };
-  $('eqReset').onclick = () => { prefs.eqPreset = '기본'; prefs.eqGains = EQ_PRESETS['기본'].slice(); renderEq(); };
+  $('eqReset').onclick = () => { if (!prefs.eqOn) return; prefs.eqPreset = '기본'; prefs.eqGains = EQ_PRESETS['기본'].slice(); renderEq(); };
   applySkipLabels();
   applyEq();
 
@@ -902,6 +1970,25 @@
     white: { name: '화이트', bg: '#ffffff' }, black: { name: '블랙', bg: '#000000', dark: true },
     pink: { name: '핑크', bg: '#FFD6E7' }, blue: { name: '연블루', bg: '#eaf3fc' },
   };
+  // 잠깐 있던 'CD' 색상 테마는 형태 설정으로 옮겼다.
+  if (prefs.theme === 'cd') { prefs.theme = 'blue'; prefs.artShape = 'lp'; }
+  if (prefs.artShape === 'cd') prefs.artShape = 'lp'; // CD 형태는 없앴다
+  // ---- 디자인 테마: 기본(네모) / LP(턴테이블). 색상 테마와 따로 고른다. LP는 재생 중에만 돈다. ----
+  const ART_SHAPES = [['square', '기본'], ['lp', 'LP']];
+  function setArtShape(wanted) {
+    const key = ART_SHAPES.some(s => s[0] === wanted) ? wanted : 'square';
+    prefs.artShape = key;
+    savePrefs();
+    document.documentElement.dataset.art = key;
+    for (const b of $('artShapeChips').children) b.classList.toggle('on', b.dataset.shape === key);
+  }
+  for (const [key, name] of ART_SHAPES) {
+    const b = el('button', 'chip', name);
+    b.dataset.shape = key;
+    b.onclick = () => setArtShape(key);
+    $('artShapeChips').append(b);
+  }
+  setArtShape(prefs.artShape);
   function setTheme(wanted) {
     const key = THEMES[wanted] ? wanted : 'black', theme = THEMES[key];
     prefs.theme = key;
@@ -909,6 +1996,7 @@
     document.documentElement.dataset.theme = key;
     document.documentElement.classList.toggle('light', !theme.dark);
     B.setTheme(!!theme.dark, theme.bg).catch(() => {});
+    syncWidget();
     for (const b of $('themeChips').children) b.classList.toggle('on', b.dataset.theme === key);
   }
   for (const [key, theme] of Object.entries(THEMES)) {
@@ -923,7 +2011,34 @@
   // ---- 조작 ----
   $('mini').onclick = openPlayer;
   $('miniPlay').onclick = e => { e.stopPropagation(); playing ? B.pause() : B.play(); };
-  $('btnSpeed').onclick = () => B.setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]);
+  // 배속 창: 슬라이더를 좌우로 끌어 0.05 단위로 조정, -/+ 버튼, 자주 쓰는 배속 버튼
+  const SPEED_PRESETS = [1, 1.5, 2];
+  const presetText = v => (Number.isInteger(v) ? v.toFixed(1) : String(v)) + 'x';
+  function setSpeedTo(v) {
+    v = roundSpeed(Math.min(SPEED_MAX, Math.max(SPEED_MIN, v)));
+    renderSpeedMenu(v);
+    $('btnSpeed').textContent = speedText(v);
+    $('btnSpeed').classList.toggle('on', v !== 1);
+    if (v !== speed) { speed = v; B.setSpeed(v); }
+  }
+  function renderSpeedMenu(v) {
+    if (v === undefined) v = speed;
+    const s = $('speedSlider');
+    s.value = v;
+    s.style.setProperty('--p', (v - SPEED_MIN) / (SPEED_MAX - SPEED_MIN) * 100 + '%');
+    $('speedValue').textContent = v.toFixed(2).replace(/0$/, '') + 'x';
+    for (const b of $('speedPresets').children) b.classList.toggle('on', Number(b.dataset.v) === v);
+  }
+  for (const v of SPEED_PRESETS) {
+    const b = el('button', 'chip', presetText(v));
+    b.dataset.v = v;
+    b.onclick = () => setSpeedTo(v);
+    $('speedPresets').append(b);
+  }
+  $('speedSlider').addEventListener('input', () => setSpeedTo(Number($('speedSlider').value)));
+  $('speedDown').onclick = () => setSpeedTo(speed - SPEED_STEP);
+  $('speedUp').onclick = () => setSpeedTo(speed + SPEED_STEP);
+  $('btnSpeed').onclick = () => { renderSpeedMenu(); $('speedMenu').hidden = false; };
   $('btnBack').onclick = () => show('folders');
   $('btnMarks').onclick = () => openSheet('marks');
   $('btnSheetClose').onclick = closeSheet;
@@ -932,7 +2047,39 @@
   const seekBack = () => { position = Math.max(0, position - prefs.skipBack * 1000); B.seekTo(position); };
   const seekForward = () => { position = Math.min(duration, position + prefs.skipFwd * 1000); B.seekTo(position); };
   const prevTrack = () => { if (index > 0) B.skipTo(index - 1, 0); else B.seekTo(0); };
-  const nextTrack = () => { if (index < folder.tracks.length - 1) B.skipTo(index + 1, 0); };
+  const nextTrack = () => {
+    if (index < folder.tracks.length - 1) B.skipTo(index + 1, 0);
+    else if (repeatMode === 'all' && folder.tracks.length > 1) B.skipTo(0, 0);
+  };
+
+  // ---- 반복 모드 ----
+  // 버튼을 누를 때마다 순서대로 → 전체 반복 → 한 곡 반복 → 한 곡만 재생 순으로 바뀐다.
+  const LOOP = 'M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4';
+  const REPEAT = {
+    off: { label: '순서대로', icon: 'M4 12h14M14 7l5 5-5 5', toast: '목록 끝까지 차례로 재생합니다.' },
+    all: { label: '전체 반복', icon: LOOP, toast: '목록 전체를 반복합니다.' },
+    one: { label: '한 트랙 반복', icon: LOOP, toast: '지금 트랙을 반복합니다.' },
+    single: { label: '한 트랙만', icon: 'M4 12h11M11 7l5 5-5 5M20 6v12', toast: '지금 트랙만 듣고 멈춥니다.' },
+  };
+  const REPEAT_ORDER = ['off', 'all', 'one', 'single'];
+  let repeatMode = REPEAT[prefs.repeat] ? prefs.repeat : 'off';
+  function renderRepeat() {
+    const r = REPEAT[repeatMode];
+    $('repeatLabel').textContent = r.label;
+    $('repeatIcon').setAttribute('d', r.icon);
+    $('btnRepeat').classList.toggle('on', repeatMode !== 'off');
+  }
+  // 재생 서비스에 알린다. 목록을 새로 넣을 때마다 다시 보낸다.
+  function sendRepeat() { if (B.setRepeat && folder) B.setRepeat(repeatMode).catch(() => {}); }
+  $('btnRepeat').onclick = () => {
+    repeatMode = REPEAT_ORDER[(REPEAT_ORDER.indexOf(repeatMode) + 1) % REPEAT_ORDER.length];
+    prefs.repeat = repeatMode;
+    savePrefs();
+    renderRepeat();
+    sendRepeat();
+    toast(REPEAT[repeatMode].toast);
+  };
+  renderRepeat();
   $('btnPrev').onclick = prevTrack;
   $('btnNext').onclick = nextTrack;
   $('btnBack10').onclick = seekBack;
@@ -983,7 +2130,7 @@
       $('btnPlay').click();
     }, DOUBLE_TAP_MS);
   }
-  const onLastTrack = () => index >= folder.tracks.length - 1;
+  const onLastTrack = () => index >= folder.tracks.length - 1 && !(repeatMode === 'all' && folder.tracks.length > 1);
   window.Gesture.drag($('player'), {
     canStart: e => prefs.gestures && !!folder && !e.target.closest('button, input'),
     onMove({ dir, dx, dy }) {
@@ -1022,7 +2169,7 @@
     const node = $(id);
     window.Gesture.drag(node, {
       dirs: ['right'],
-      canStart: e => prefs.gestures && canGoBack() && !e.target.closest('input, textarea, .band, .chips, .crumbs, .tabs'),
+      canStart: e => prefs.gestures && canGoBack() && !e.target.closest('input, textarea, .band, .chips, .crumbs, .tabs, .fastScroll'),
       onMove: ({ dx }) => { node.style.transform = `translateX(${Math.max(0, dx)}px)`; },
       onEnd({ dx, vx, cancelled }) {
         if (!cancelled && (dx > node.clientWidth * 0.3 || vx > 0.7)) {
@@ -1060,23 +2207,29 @@
     },
   });
 
-  // 배속 버튼은 좌우로 밀어서 바꾼다.
+  // 배속 버튼은 좌우로 밀어서 0.05씩 세밀하게 바꾼다. (0.5x ~ 2x)
   (function speedDrag() {
-    const STEP = 34;
-    let from = 0;
-    window.Gesture.drag($('btnSpeed'), {
+    const PX = 9; // 0.05 한 칸에 손가락이 움직이는 거리
+    let from = 1, last = 1;
+    const btn = $('btnSpeed');
+    window.Gesture.drag(btn, {
       dirs: ['left', 'right'],
       canStart: () => prefs.gestures,
-      onStart: () => { from = SPEEDS.indexOf(speed); },
+      onStart: () => { from = last = speed; btn.classList.add('adjusting'); },
       onMove({ dx }) {
-        const i = Math.min(SPEEDS.length - 1, Math.max(0, from + Math.trunc(dx / STEP)));
-        if (SPEEDS[i] !== speed) B.setSpeed(SPEEDS[i]);
+        const v = roundSpeed(Math.min(SPEED_MAX, Math.max(SPEED_MIN, from + Math.trunc(dx / PX) * SPEED_STEP)));
+        if (v === last) return;
+        last = v;
+        btn.textContent = speedText(v);
+        btn.classList.toggle('on', v !== 1);
+        B.setSpeed(v);
       },
+      onEnd() { btn.classList.remove('adjusting'); },
     });
   })();
 
   // 아래쪽 창은 위쪽을 잡고 내려서 닫는다.
-  for (const id of ['info', 'exportMenu', 'licenses', 'sleepMenu', 'markMenu', 'excerptMenu']) {
+  for (const id of ['info', 'exportMenu', 'guideMenu', 'licenses', 'sleepMenu', 'markMenu', 'excerptMenu', 'recapMenu', 'itemMenu', 'tagEditor', 'speedMenu', 'pickMenu']) {
     const panel = $(id).querySelector('.infoPanel');
     window.Gesture.drag(panel, {
       dirs: ['down'],
@@ -1109,10 +2262,12 @@
     sleepEnd = !!s.sleepEnd;
     renderSleepLabel();
     index = s.index; position = s.position; playing = s.playing;
-    if (s.speed && s.speed !== speed) {
-      speed = s.speed;
-      $('btnSpeed').textContent = speed + 'x';
-      $('btnSpeed').classList.toggle('on', speed > 1);
+    document.documentElement.classList.toggle('isPlaying', !!playing); // CD 형태: 재생 중에만 돈다.
+    if (s.speed && roundSpeed(s.speed) !== speed) {
+      speed = roundSpeed(s.speed);
+      $('btnSpeed').textContent = speedText(speed);
+      $('btnSpeed').classList.toggle('on', speed !== 1);
+      if (!$('speedMenu').hidden && document.activeElement !== $('speedSlider')) renderSpeedMenu();
     }
     duration = s.duration > 0 ? s.duration : (track() ? track().duration : 0);
     if (s.duration > 0 && track()) track().duration = s.duration;
@@ -1127,7 +2282,9 @@
 
   // ---- PC 조작 ----
   function goBack() {
-    const open = ['excerptMenu', 'markMenu', 'sleepMenu', 'licenses', 'info', 'exportMenu'].find(id => !$(id).hidden);
+    if (!$('nameDialog').hidden) { closeName(); return; }
+    if (!$('addMenu').hidden || !$('listsMenu').hidden) { closeToolMenus(); return; }
+    const open = ['excerptMenu', 'markMenu', 'sleepMenu', 'licenses', 'info', 'exportMenu', 'itemMenu', 'tagEditor', 'speedMenu', 'plMenu'].find(id => !$(id).hidden);
     if (open) closeBottom(open);
     else if (!$('rowMenu').hidden) closeRowMenu();
     else if (!$('dialog').hidden) $('dialog').hidden = true;
@@ -1157,7 +2314,24 @@
     document.body.classList.toggle('folded', on);
   }
   function openPlayer() { if (isWide() && prefs.playerFolded) setFolded(false); else show('player'); }
-  $('btnFold').onclick = () => setFolded(true);
+  // 좁은 창의 '<<'는 창을 넓혀 목록과 플레이어를 나란히 보여 준다. 그렇게 넓힌 창은 '>>'로 원래 좁은 크기로 돌아간다.
+  let widened = false;
+  function expandPlayer() {
+    if (isWide()) { setFolded(false); return; }
+    if (prefs.playerFolded) setFolded(false);
+    widened = true;
+    show('folders');
+    B.windowAction('widen');
+  }
+  function foldPlayer() {
+    if (widened) { widened = false; B.windowAction('narrow'); return; }
+    setFolded(true);
+  }
+  // 창을 직접 줄이면 '넓힌 창' 상태를 잊는다.
+  wideMq.addEventListener('change', () => { if (!isWide()) widened = false; });
+  $('miniExpand').onclick = e => { e.stopPropagation(); expandPlayer(); };
+  $('btnWiden').onclick = expandPlayer;
+  $('btnFold').onclick = foldPlayer;
   document.body.classList.toggle('folded', !!prefs.playerFolded);
 
   // ---- 창 ----
@@ -1273,11 +2447,12 @@
   }
   const matches = (t, q) => [t.title, t.tag, t.artist, t.album, t.place].some(v => (v || '').toLowerCase().includes(q));
   function markRows() {
-    const current = track();
+    const current = track(), nowDir = current && current.dir;
     for (const li of $('playlist').children) {
       const tracks = li.dataset.i === undefined ? tracksOfHead(li) : [playlist.tracks[li.dataset.i]];
       li.classList.toggle('on', tracks.includes(current));
       li.classList.toggle('picked', tracks.every(t => selected.has(t.uri)));
+      li.classList.toggle('nowIn', !!nowDir && (li.classList.contains('inGroup') || li.classList.contains('subGroup')) && tracks[0].dir === nowDir);
     }
   }
   // depth 1은 ZIP 줄 아래에 한 단계 들여 쓴 ZIP 안의 폴더 줄이다.
@@ -1285,6 +2460,15 @@
     const total = g.tracks.reduce((s, t) => s + t.duration, 0), zip = g.dir.startsWith('zip:');
     const li = row({ tile: zip && !g.subdir ? 'zip' : 'folder', name, sub: `${g.tracks.length}곡 · ${fmt(total)}` });
     li.classList.add('groupRow');
+    // 재생 중인 폴더는 폴더 아이콘 자리가 강조색 동그라미 속 막대 세 개(오르내린다)로 바뀐다. 아랫줄 '재생 중 ·'은 CSS가 붙인다.
+    // 이름 아래에는 들은 만큼을 붙인다. 값은 paintGroupHeads가 채운다.
+    const eq = el('span', 'nowEq');
+    eq.innerHTML = EQ_BARS;
+    li.querySelector('.tile').append(eq);
+    li.querySelector('.sub').append(el('span', 'gpPct'));
+    const bar = el('span', 'progBar gpBar');
+    bar.append(el('i'));
+    li.querySelector('.text').append(bar);
     li.classList.toggle('subGroup', depth > 0);
     li.classList.toggle('closed', foldedGroups.has(g.key));
     li.dataset.at = g.start;
@@ -1297,6 +2481,18 @@
     li.prepend(fold);
     li.append(action('trash', '폴더를 목록에서 빼기', () => removeTracks(g.tracks)));
     return li;
+  }
+  const EQ_BARS = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="eq1" x="4" y="4" width="4" height="16" rx="1.2"/><rect class="eq2" x="10" y="4" width="4" height="16" rx="1.2"/><rect class="eq3" x="16" y="4" width="4" height="16" rx="1.2"/></svg>';
+  // 폴더 줄의 '들은 만큼'(퍼센트와 얇은 막대). 재생 중에는 liveProgress가 1초쯤마다 다시 부른다.
+  function paintGroupHeads() {
+    for (const li of $('playlist').querySelectorAll('li.groupRow')) {
+      const tracks = tracksOfHead(li), pct = li.querySelector('.gpPct'), bar = li.querySelector('.gpBar');
+      if (!pct || !bar) continue;
+      const total = tracks.reduce((a, t) => a + (t.duration || 0), 0), h = tracks.reduce((a, t) => a + heardOf(t), 0), p = pctOf(h, total);
+      pct.textContent = ` · ${p}%`;
+      bar.firstChild.style.width = (total ? Math.min(100, h / total * 100) : 0) + '%';
+      bar.classList.toggle('done', p >= 100);
+    }
   }
   function toggleGroup(key) {
     if (!foldedGroups.delete(key)) foldedGroups.add(key);
@@ -1363,6 +2559,8 @@
     const total = list.reduce((s, t) => s + t.duration, 0);
     $('listInfo').textContent = q ? `'${query.trim()}' ${shown}곡` : `${list.length}곡 · ${fmt(total)}`;
     markRows();
+    paintGroupHeads();
+    loadProgress(list.map(t => t.uri)).then(paintGroupHeads);
   }
   function selectOnly(tracks) {
     selected.clear();
@@ -1468,10 +2666,223 @@
   }
   const addFiles = async () => addPaths(await B.pickFiles());
   const addFolder = async () => addPaths(await B.pickFolder());
-  for (const id of ['btnAddFiles', 'btnAddFiles2']) $(id).onclick = addFiles;
-  for (const id of ['btnAddFolder', 'btnAddFolder2']) $(id).onclick = addFolder;
+  for (const id of ['btnAddFiles', 'btnAddFiles2']) $(id).onclick = () => { closeToolMenus(); addFiles(); };
+  for (const id of ['btnAddFolder', 'btnAddFolder2']) $(id).onclick = () => { closeToolMenus(); addFolder(); };
+  // 도구줄의 '추가 ▾', '재생목록 ▾': 단추 바로 아래에 메뉴를 펼친다. 다시 누르거나 바깥을 누르면 닫는다.
+  const TOOL_MENUS = { btnAddMenu: 'addMenu', btnListsMenu: 'listsMenu' };
+  function closeToolMenus() {
+    for (const [btn, menu] of Object.entries(TOOL_MENUS)) { $(menu).hidden = true; $(btn).classList.remove('open'); }
+  }
+  function openToolMenu(btn) {
+    const menu = $(TOOL_MENUS[btn]), was = !menu.hidden;
+    closeToolMenus();
+    closeRowMenu();
+    if (was) return;
+    if (menu.id === 'listsMenu') renderRecent();
+    menu.hidden = false;
+    $(btn).classList.add('open');
+    const r = $(btn).getBoundingClientRect();
+    menu.style.top = r.bottom + 6 + 'px';
+    menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + 'px';
+  }
+  for (const btn of Object.keys(TOOL_MENUS)) $(btn).onclick = () => openToolMenu(btn);
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('.tbMenu, #btnAddMenu, #btnListsMenu')) closeToolMenus(); });
+  window.addEventListener('resize', closeToolMenus);
+  $('playlist').addEventListener('scroll', closeToolMenus);
   $('btnSortList').onclick = sortTracks;
   $('btnClearList').onclick = () => removeTracks(playlist.tracks);
+
+  // ---- 저장한 재생목록: 지금 목록을 이름 붙여 저장하고 다시 불러온다 ----
+  // 저장 형식: playlists.json = [{ id, name, saved(저장 시각), tracks: [곡 정보] }]. 순서는 불러오기 창에서 끌어서 바꾼다.
+  let savedLists = [];
+  B.loadPlaylists().then(list => { savedLists = list; showLoadButton(); }).catch(() => {});
+  function storeLists(list) {
+    savedLists = list;
+    B.savePlaylists(list).catch(() => toast('재생목록을 저장하지 못했습니다.'));
+    showLoadButton();
+    if (!$('plMenu').hidden) renderSaved();
+  }
+  function showLoadButton() { $('btnLoadList2').hidden = !savedLists.length; }
+  const copyTracks = tracks => tracks.map(t => ({ ...t }));
+  const listTime = tracks => fmt(tracks.reduce((sum, t) => sum + (t.duration || 0), 0));
+  const two = n => String(n).padStart(2, '0');
+  const savedDate = ms => { const d = new Date(ms); return `${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())}`; };
+
+  // 이름 입력 창. job(name, sure)이 'exists'를 돌려주면 한 번 더 눌러야 덮어쓰고, 'taken'이면 다른 이름을 받는다.
+  let nameJob = null, overwrite = null;
+  function askName(title, value, okText, job) {
+    nameJob = job; overwrite = null;
+    $('nameTitle').textContent = title;
+    $('nameOk').textContent = $('nameOk').dataset.text = okText;
+    $('nameFrom').hidden = true;
+    $('nameLabel').textContent = '이름';
+    $('nameError').hidden = true;
+    $('nameInput').value = value;
+    $('nameDialog').hidden = false;
+    $('nameInput').focus();
+    $('nameInput').select();
+  }
+  function closeName() { $('nameDialog').hidden = true; nameJob = null; }
+  function nameError(text) { $('nameError').textContent = text; $('nameError').hidden = false; }
+  $('nameCancel').onclick = closeName;
+  $('nameDialog').onclick = e => { if (e.target === $('nameDialog')) closeName(); };
+  $('nameInput').oninput = () => { $('nameError').hidden = true; overwrite = null; $('nameOk').textContent = $('nameOk').dataset.text; };
+  $('nameForm').onsubmit = e => {
+    e.preventDefault();
+    const name = $('nameInput').value.trim();
+    if (!name) { nameError('이름을 입력해 주세요.'); return; }
+    const r = nameJob && nameJob(name, overwrite === name);
+    if (r === 'exists') {
+      overwrite = name;
+      nameError('같은 이름의 재생목록이 있습니다. 한 번 더 누르면 덮어씁니다.');
+      $('nameOk').textContent = '덮어쓰기';
+      return;
+    }
+    if (r === 'taken') { nameError('같은 이름의 재생목록이 있습니다.'); return; }
+    closeName();
+  };
+
+  function saveCurrent() {
+    if (!playlist.tracks.length) { toast('저장할 곡이 없습니다. 먼저 곡을 넣어 주세요.'); return; }
+    const last = savedLists.find(p => p.id === prefs.lastPlaylist);
+    askName('지금 목록을 재생목록으로 저장', last ? last.name : `재생목록 ${savedLists.length + 1}`, '저장', (name, sure) => {
+      const same = savedLists.find(p => p.name === name);
+      if (same && !sure) return 'exists';
+      const entry = { id: same ? same.id : Date.now().toString(36), name, saved: Date.now(), used: Date.now(), tracks: copyTracks(playlist.tracks) };
+      storeLists(same ? savedLists.map(p => (p === same ? entry : p)) : [...savedLists, entry]);
+      prefs.lastPlaylist = entry.id;
+      savePrefs();
+      toast(same ? `'${name}'에 덮어썼습니다.` : `'${name}'(으)로 저장했습니다.`);
+      return null;
+    });
+  }
+  // 목록을 통째로 바꾼다. 듣던 곡이 새 목록에도 있으면 끊지 않는다. 없으면 새 목록에서 듣던 자리를 잡아 두고 재생은 하지 않는다.
+  async function replaceList(tracks) {
+    const cur = track();
+    selected.clear();
+    if (!(cur && tracks.some(t => t.uri === cur.uri)) && folder) closePlaylist();
+    await applyTracks(tracks);
+    if (!isWide()) show('folders');
+  }
+  async function loadSaved(p) {
+    closeBottom('plMenu');
+    const gone = new Set(await B.missingTracks(p.tracks).catch(() => []));
+    const tracks = copyTracks(p.tracks.filter(t => !gone.has(t.uri)));
+    if (!tracks.length) { toast(`'${p.name}'의 파일을 하나도 찾을 수 없습니다.`); return; }
+    const before = playlist.tracks;
+    await replaceList(tracks);
+    storeLists(savedLists.map(x => (x.id === p.id ? { ...x, used: Date.now() } : x)));
+    prefs.lastPlaylist = p.id;
+    savePrefs();
+    const text = `'${p.name}'을(를) 불러왔습니다.` + (gone.size ? ` 찾을 수 없는 파일 ${gone.size}개는 뺐습니다.` : '');
+    if (before.length) toast(text, '되돌리기', () => replaceList(before)); else toast(text);
+  }
+  function renameSaved(p) {
+    askName('이름 바꾸기', p.name, '바꾸기', name => {
+      if (name === p.name) return null;
+      if (savedLists.some(x => x !== p && x.name === name)) return 'taken';
+      storeLists(savedLists.map(x => (x === p ? { ...x, name } : x)));
+      return null;
+    });
+  }
+  function deleteSaved(p) {
+    const before = savedLists;
+    storeLists(savedLists.filter(x => x !== p));
+    toast(`'${p.name}'을(를) 지웠습니다.`, '되돌리기', () => storeLists(before));
+  }
+  // 손잡이(점 6개)를 끌어 순서를 바꾼다. 폰 앱의 재생목록 순서 바꾸기와 같다.
+  function sortRows(li, grip, onDrop) {
+    grip.addEventListener('pointerdown', e => {
+      if (e.button > 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const ul = li.parentNode, rows = [...ul.querySelectorAll('li.plRow')], from = rows.indexOf(li);
+      const step = li.getBoundingClientRect().height + 2, startY = e.clientY, startScroll = ul.scrollTop;
+      let to = from, raf = 0, lastY = e.clientY;
+      grip.setPointerCapture(e.pointerId);
+      li.classList.add('dragging');
+      const layout = () => {
+        const dy = lastY - startY + ul.scrollTop - startScroll;
+        to = Math.max(0, Math.min(rows.length - 1, from + Math.round(dy / step)));
+        li.style.transform = `translateY(${dy}px)`;
+        rows.forEach((r, k) => {
+          if (r === li) return;
+          r.style.transform = from < k && k <= to ? `translateY(${-step}px)` : to <= k && k < from ? `translateY(${step}px)` : '';
+        });
+      };
+      const edge = () => {
+        const r = ul.getBoundingClientRect();
+        const v = lastY < r.top + 40 ? -10 : lastY > r.bottom - 40 ? 10 : 0;
+        if (v) { ul.scrollTop += v; layout(); }
+        raf = requestAnimationFrame(edge);
+      };
+      raf = requestAnimationFrame(edge);
+      const move = ev => { lastY = ev.clientY; layout(); };
+      const end = () => {
+        cancelAnimationFrame(raf);
+        grip.removeEventListener('pointermove', move);
+        grip.removeEventListener('pointerup', end);
+        grip.removeEventListener('pointercancel', end);
+        li.classList.remove('dragging');
+        for (const r of rows) r.style.transform = '';
+        if (to !== from) {
+          const keep = ul.scrollTop;
+          onDrop(from, to);
+          $('plList').scrollTop = keep;
+        }
+      };
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', end);
+      grip.addEventListener('pointercancel', end);
+    });
+  }
+  function renderSaved() {
+    const ul = $('plList'), n = savedLists.length;
+    ul.textContent = '';
+    $('plSub').textContent = n ? `${n}개 · 눌러서 불러오기${n > 1 ? ' · ⠿ 끌어서 순서 변경' : ''}` : '저장한 재생목록이 없습니다.';
+    const add = row({ tile: 'plus', name: '지금 목록을 재생목록으로 저장', sub: playlist.tracks.length ? `${playlist.tracks.length}곡 · ${listTime(playlist.tracks)}` : '목록이 비어 있습니다', onTap: saveCurrent });
+    add.classList.add('newRow');
+    ul.append(add);
+    for (const p of savedLists) {
+      const li = row({ tile: 'playlist', name: p.name, sub: `${p.tracks.length}곡 · ${listTime(p.tracks)} · ${savedDate(p.saved)} 저장`, onTap: () => loadSaved(p) });
+      li.classList.add('plRow');
+      li.classList.toggle('on', p.id === prefs.lastPlaylist);
+      li.append(action('edit', '이름 바꾸기', () => renameSaved(p)), action('trash', '재생목록 지우기', () => deleteSaved(p)));
+      const grip = el('span', 'grip');
+      grip.innerHTML = ICONS.grip;
+      grip.title = '끌어서 순서 바꾸기';
+      grip.setAttribute('aria-label', grip.title);
+      li.append(grip);
+      sortRows(li, grip, (from, to) => {
+        const list = savedLists.slice(), [m] = list.splice(from, 1);
+        list.splice(to, 0, m);
+        storeLists(list);
+      });
+      ul.append(li);
+    }
+  }
+  function openSaved() {
+    if (compactOn()) return;
+    renderSaved();
+    $('plMenu').hidden = false;
+    $('plList').scrollTop = 0;
+  }
+  // 재생목록 메뉴의 '최근': 저장하거나 불러온 때가 늦은 것부터 세 개
+  function renderRecent() {
+    const box = $('recentLists'), list = savedLists.slice().sort((a, b) => (b.used || b.saved) - (a.used || a.saved)).slice(0, 3);
+    box.textContent = '';
+    $('recentBox').hidden = !list.length;
+    for (const p of list) {
+      const b = el('button', 'recent');
+      b.append(el('span', '', p.name), el('small', '', `${p.tracks.length}곡`));
+      b.title = `'${p.name}' 불러오기`;
+      b.onclick = () => { closeToolMenus(); loadSaved(p); };
+      box.append(b);
+    }
+  }
+  $('btnSaveList').onclick = () => { closeToolMenus(); saveCurrent(); };
+  for (const id of ['btnLoadList', 'btnLoadList2']) $(id).onclick = () => { closeToolMenus(); openSaved(); };
+  $('plClose').onclick = () => closeBottom('plMenu');
+  $('plMenu').onclick = e => { if (e.target === $('plMenu')) closeBottom('plMenu'); };
 
   // 클릭은 선택, 더블클릭은 재생이다. Ctrl과 Shift로 여러 곡을 고른다.
   let justMoved = false;
@@ -1644,6 +3055,34 @@
   $('rowInfo').onclick = fromMenu(openInfo);
   $('rowReveal').onclick = fromMenu(t => B.revealTrack(t.uri).catch(() => toast('파일을 찾을 수 없습니다.')));
   $('rowRemove').onclick = fromMenu(() => removeTracks(selectedTracks()));
+  $('rowTags').onclick = fromMenu(() => editSelectedTags());
+
+  // ---- 태그 편집 ----
+  // 고른 곡의 태그를 고친다. 여러 폴더의 곡을 함께 고르면 트랙 번호는 폴더마다 1부터 매긴다.
+  // ZIP 안의 곡은 고칠 수 없어서 빼고 연다.
+  function editSelectedTags() {
+    const picked = selectedTracks(), tracks = picked.filter(tagEditable);
+    if (!tracks.length) { toast('ZIP 안의 곡은 태그를 고칠 수 없습니다.'); return; }
+    if (tracks.length < picked.length) toast(`ZIP 안의 곡 ${picked.length - tracks.length}개는 빼고 엽니다.`);
+    const dirs = [...new Set(tracks.map(t => t.dir))];
+    const numbers = dirs.length > 1 ? tracks.map(t => {
+      const same = tracks.filter(x => x.dir === t.dir);
+      return [same.indexOf(t) + 1, same.length];
+    }) : null;
+    openTagEditor(tracks, dirs.length > 1 ? `폴더 ${dirs.length}개` : tracks[0].place, numbers);
+  }
+  // 저장한 뒤 목록에 보이는 제목·아티스트·앨범을 새 태그로 바꾸고 재생목록 파일에도 적어 둔다.
+  async function refreshTagged(tracks) {
+    const uris = new Set(tracks.map(t => t.uri));
+    for (const t of playlist.tracks) {
+      if (!uris.has(t.uri)) continue;
+      const info = await tagsOf(t.uri);
+      const value = label => { const x = info && info.tags.find(p => p.label === label); return x ? String(x.value || '') : ''; };
+      t.tag = value('제목'); t.artist = value('아티스트'); t.album = value('앨범');
+    }
+    B.savePlaylist(playlist.tracks).catch(() => {});
+    renderPlaylist();
+  }
 
   // 검색은 재생목록을 걸러서 보여 준다.
   function closeSearch() {
@@ -1677,14 +3116,16 @@
     Enter: () => { const t = selectedTracks()[0]; if (t && listActive()) playFrom(playlist, playlist.tracks.indexOf(t)); },
     b: () => { if (track() && !compactOn()) openDialog(); },
     s: () => { if (folder) $('btnSpeed').click(); },
-    p: () => { if (folder && isWide() && !compactOn()) setFolded(!prefs.playerFolded); },
+    p: () => { if (!folder || compactOn()) return; if (!isWide() || prefs.playerFolded) expandPlayer(); else foldPlayer(); },
   };
   document.addEventListener('keydown', e => {
     const t = e.target, typing = t.matches('textarea, input:not([type=range])'), key = e.key.toLowerCase();
     if (e.key === 'Escape') { if (typing) t.blur(); goBack(); return; }
     if (e.ctrlKey && key === 'f') { e.preventDefault(); openSearch(); return; }
     if (e.ctrlKey && key === 'o') { e.preventDefault(); addFiles(); return; }
-    if (typing || !$('dialog').hidden || e.altKey || e.metaKey) return;
+    if (typing || !$('dialog').hidden || !$('nameDialog').hidden || e.altKey || e.metaKey) return;
+    if (e.ctrlKey && key === 's') { e.preventDefault(); if (!compactOn()) saveCurrent(); return; }
+    if (e.ctrlKey && key === 'l') { e.preventDefault(); openSaved(); return; }
     if (e.ctrlKey && key === 'a') {
       e.preventDefault();
       if (listActive()) selectOnly(query.trim() ? trackRows().map(li => playlist.tracks[li.dataset.i]) : playlist.tracks);

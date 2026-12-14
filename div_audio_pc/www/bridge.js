@@ -27,6 +27,7 @@
   // ---- 이어듣기 저장 ----
   const readResume = () => { try { return JSON.parse(localStorage.getItem(RESUME_KEY)) || { p: {}, f: {} }; } catch { return { p: {}, f: {} }; } };
   const resume = readResume();
+  resume.d = resume.d || {}; // 끝까지 들은 곡. 폴더 줄의 '들은 만큼'에 쓴다.
   const writeResume = () => localStorage.setItem(RESUME_KEY, JSON.stringify(resume));
   const mediaUrl = uri => '/media/' + encodeURIComponent(uri);
   const position = () => (pending !== null ? pending : Math.round(audio.currentTime * 1000));
@@ -38,6 +39,7 @@
     const pos = position(), dur = duration();
     const finished = dur > 0 && pos >= dur - END_MARGIN_MS;
     if (finished || pos <= 0) delete resume.p[t.uri]; else resume.p[t.uri] = pos;
+    if (finished) resume.d[t.uri] = 1;
     if (folder !== null) {
       resume.f[folder] = finished && q[i + 1] ? q[i + 1].uri : t.uri;
       resume.last = folder;
@@ -76,7 +78,7 @@
   });
   audio.addEventListener('ended', () => {
     const t = q[i];
-    if (t) { delete resume.p[t.uri]; writeResume(); }
+    if (t) { delete resume.p[t.uri]; resume.d[t.uri] = 1; writeResume(); }
     if (sleepEnd) { sleepEnd = false; wanted = false; emit(); return; }
     if (i < q.length - 1) load(i + 1, 0, true);
     else { wanted = false; saveNow(); emit(); }
@@ -119,6 +121,9 @@
     pickFolder: () => N.call('pickFolder'),
     loadPlaylist: () => N.call('loadPlaylist'),
     savePlaylist: tracks => N.call('savePlaylist', tracks),
+    loadPlaylists: () => N.call('loadPlaylists'),
+    savePlaylists: list => N.call('savePlaylists', list),
+    missingTracks: tracks => N.call('missingTracks', tracks),
     takeOpened: () => N.call('takeOpened'),
     setTheme: (dark, background) => N.call('setTheme', dark, background),
     revealTrack: uri => N.call('revealTrack', uri),
@@ -126,6 +131,8 @@
     getArt: uri => N.call('getArt', uri),
     getThumb: (uri, size) => N.call('getThumb', uri, size),
     getTags: uri => N.call('getTags', uri),
+    readTags: uri => N.call('readTags', uri),
+    writeTags: (uri, fields, art, removeArt) => N.call('writeTags', uri, fields, art || null, !!removeArt),
     // 윈도우의 한글 기본 글꼴은 맑은 고딕, 영문은 Segoe UI다.
     getSystemFonts: async () => ({
       name: '맑은 고딕',
@@ -168,7 +175,7 @@
     async getResume(folderPath, uris) {
       const positions = {};
       for (const u of uris) if (resume.p[u]) positions[u] = resume.p[u];
-      return { uri: resume.f[folderPath], positions, lastFolder: resume.last };
+      return { uri: resume.f[folderPath], positions, done: uris.filter(u => resume.d[u]), lastFolder: resume.last };
     },
     async play() {
       if (!q[i]) return;

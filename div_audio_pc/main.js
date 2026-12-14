@@ -2,6 +2,7 @@
 const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, nativeTheme, protocol, screen, session, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { fileURLToPath } = require('url');
 const { Worker } = require('worker_threads');
 const iconv = require('iconv-lite');
 const { ZipLibrary } = require('./src/zip');
@@ -9,12 +10,15 @@ const { clean, parentOf } = require('./src/playlist');
 const { isAudio, stripExtension } = require('./src/formats');
 const { Media } = require('./src/media');
 const tags = require('./src/tags');
+const tagEdit = require('./src/tag-edit');
 
 const APP_ID = 'com.snet.divaudio.pc';
 const WWW = path.join(__dirname, 'www');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.woff': 'font/woff', '.woff2': 'font/woff2' };
 const THUMB_SIZE = 160, ART_SIZE = 1000, CACHE_LIMIT = 300, FLUSH_MS = 10000, OPEN_BATCH_MS = 200;
 const MIN_WIDTH = 360, MIN_HEIGHT = 620;
+// 좁은 창에서 '<<'로 넓힐 때의 너비. 넓은 배치(목록과 플레이어 나란히)는 860px부터다.
+const WIDE_WIDTH = 1180;
 // 미니 플레이어와 플로팅의 높이. www/pc.css의 .compact 배치와 맞춘다. 너비만 바꿀 수 있다.
 const COMPACT = { mini: 112, float: 112 }, COMPACT_WIDTH = 400, COMPACT_MIN_WIDTH = 320, COMPACT_MAX_WIDTH = 720;
 // 작은 창의 투명도. 아주 흐리게 해도 잃어버리지 않도록 마우스를 올리면 HOVER_OPACITY까지 진하게 보인다. 조절하는 동안은 고른 값 그대로 보인다.
@@ -145,6 +149,19 @@ const api = {
     return list;
   },
   savePlaylist: tracks => writeSafely('playlist.json', tracks),
+  // 이름을 붙여 저장한 플레이리스트들: [{ id, name, saved, tracks }]
+  loadPlaylists() {
+    const list = readJson('playlists.json', []);
+    return Array.isArray(list) ? list : [];
+  },
+  savePlaylists: list => writeSafely('playlists.json', list),
+  // 플레이리스트를 불러올 때 지워지거나 옮겨진 파일을 알려 준다. ZIP 안의 곡은 ZIP을 옮겨도 따라가므로 보지 않는다.
+  missingTracks(tracks) {
+    const gone = t => {
+      try { return String(t.uri).startsWith('file:') && !fs.existsSync(fileURLToPath(t.uri)); } catch { return false; }
+    };
+    return tracks.filter(gone).map(t => t.uri);
+  },
   takeOpened: () => opened.splice(0),
   setTheme(dark, background) {
     nativeTheme.themeSource = dark ? 'dark' : 'light';
@@ -167,6 +184,18 @@ const api = {
   getArt: uri => artOf(uri, ART_SIZE),
   getThumb: (uri, size) => artOf(uri, size || THUMB_SIZE),
   getTags: uri => media.tags(uri),
+  // 태그 편집. 저장한 곡은 앨범아트를 다시 읽도록 기억해 둔 그림을 지운다.
+  readTags: uri => tagEdit.read(uri),
+  async writeTags(uri, fields, art, removeArt) {
+    try {
+      await tagEdit.write(uri, fields, art, removeArt);
+    } catch (e) {
+      if (e.code === 'EBUSY' || e.code === 'EPERM' || e.code === 'EACCES') throw new Error('다른 프로그램이 파일을 쓰고 있거나 읽기 전용이라 저장하지 못했습니다.');
+      throw e;
+    } finally {
+      for (const key of [...pictures.keys()]) if (key.startsWith(uri + '|')) pictures.delete(key);
+    }
+  },
   async saveText(name, text) {
     const json = name.endsWith('.json');
     const file = await askSavePath(name, 'downloads', [json ? { name: '백업 파일', extensions: ['json'] } : { name: '텍스트', extensions: ['txt'] }]);
@@ -196,7 +225,9 @@ const api = {
     updateOpacity();
   },
   windowAction(action) {
-    if (action === 'minimize') win.minimize();
+    if (action === 'widen') widen();
+    else if (action === 'narrow') narrowBack();
+    else if (action === 'minimize') win.minimize();
     else if (action === 'maximize') { if (win.isMaximized()) win.unmaximize(); else win.maximize(); }
     else if (action === 'close') win.close();
   },
@@ -213,6 +244,23 @@ const api = {
 // 보통 창의 크기(window.json)와 작은 창의 자리(compact.json)를 따로 기억한다.
 const view = { mode: 'full', opacity: 1, maximized: false, ...readJson('compact.json', {}) };
 let fullBounds = null, lastAdjust = 0, shownOpacity = 1, hoverTimer = null;
+// 좁은 창을 넓히기 전의 자리. '>>'로 접으면 여기로 돌아간다.
+let narrowBounds = null;
+function widen() {
+  if (!win || win.isMaximized()) return;
+  const b = win.getBounds(), area = screen.getDisplayMatching(b).workArea;
+  const width = Math.min(WIDE_WIDTH, area.width);
+  narrowBounds = b;
+  // 오른쪽으로 넓히되 화면 밖으로 나가면 왼쪽으로 당긴다.
+  const x = Math.max(area.x, Math.min(b.x, area.x + area.width - width));
+  win.setBounds({ x, y: b.y, width, height: b.height }, true);
+}
+function narrowBack() {
+  if (!win || !narrowBounds) return;
+  if (win.isMaximized()) win.unmaximize();
+  win.setBounds(narrowBounds, true);
+  narrowBounds = null;
+}
 const windowState = () => ({ mode: view.mode, opacity: view.opacity, maximized: !!win && win.isMaximized() });
 const sendWindow = () => { if (win) win.webContents.send('event', 'window', windowState()); };
 // 기억한 자리가 지금 연결된 화면 밖이면 창이 있는 화면의 오른쪽 아래에 둔다.
