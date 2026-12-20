@@ -1,0 +1,75 @@
+{
+  "name": "dda-cut",
+  "productName": "DDA_CUT",
+  "version": "1.1.0",
+  "description": "DDA_CUT - 무손실 구간 자르기 영상 편집기",
+  "main": "main.js",
+  "private": true,
+  "author": "DDA",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/core.test.js",
+    "e2e": "node test/e2e.js",
+    "dist": "electron-builder --win"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "ffprobe-static": "^3.1.0"
+  },
+  "devDependencies": {
+    "electron": "^45.2.3",
+    "electron-builder": "^26.18.0",
+    "puppeteer-core": "^26.3.0"
+  },
+  "build": {
+    "appId": "com.dda.cut",
+    "productName": "DDA_CUT",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**",
+      "www/**",
+      "!node_modules/ffprobe-static/bin/darwin/**",
+      "!node_modules/ffprobe-static/bin/linux/**",
+      "!node_modules/ffprobe-static/bin/win32/ia32/**"
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**",
+      "node_modules/ffprobe-static/**"
+    ],
+    "electronLanguages": [
+      "ko",
+      "en-US"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "artifactName": "DDA_CUT_Setup_${version}.${ext}",
+      "shortcutName": "DDA_CUT"
+    },
+    "portable": {
+      "artifactName": "DDA_CUT_Portable_${version}.${ext}"
+    }
+  }
+}
