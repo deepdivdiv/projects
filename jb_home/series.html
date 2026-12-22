@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>시리즈</title>
+    <link rel="stylesheet" href="resources/font/font.css">
+    <link rel="stylesheet" href="resources/sample/css/reset.css">
+    <link rel="stylesheet" href="resources/sample/css/common.css">
+    <link rel="stylesheet" href="resources/sample/css/sub.css">
+    <link rel="stylesheet" href="resources/css/board.css">
+    <link rel="stylesheet" href="resources/sample/css/series.css">
+</head>
+<body>
+    <div class="topStrip">
+        <img src="resources/sample/img/common/jsw_svg.svg" alt=""><p>본 교육사이트는 <strong>(재)전북특별자치도사회서비스원</strong>이 전북특별자치도 내 사회서비스기관을 대상으로 무상으로 제공하는 서비스입니다.</p>
+    </div>
+    <header class="skin01">
+        <div class="h_inner">
+            <a href="" class="logo"><img src="resources/sample/img/common/logo.png" alt=""></a>
+            <nav>
+                <ul class="depth1">
+                    <li><a href="#">교육원 소개</a></li>
+                    <li><a href="#">공통역량</a></li>
+                    <li><a href="#">시리즈</a></li>
+                </ul>
+            </nav>
+            <div class="h_side">
+                <button class="loginBtn">
+                    <i></i>
+                    <p>로그인</p>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <article>
+        <h1 class="none">시리즈</h1>
+        <section>
+            <!-- LNB 열기 버튼 (1024px 이하에서만 보임) -->
+            <button type="button" class="bt-lnb" aria-controls="lnbArea" aria-label="메뉴열기"><span class="ico"></span></button>
+            <aside class="lnbArea" id="lnbArea">
+                <nav class="lnbInner">
+                    <h1>시리즈</h1>
+                    <button type="button" class="lnbClose">메뉴닫기</button>
+                    <ul class="my_lnb">
+                        <li class="lnb_group">
+                            <p class="lnb_tit">교육 분야</p>
+                            <!-- 주소의 # 뒤 값이 아래 목록의 분야를 고른다 (series.js) -->
+                            <ul class="lnb_depth">
+                                <li class="on"><a href="#all" data-cate="all" aria-current="page">전체 시리즈</a></li>
+                                <li><a href="#biz" data-cate="biz">경영/회계/사무</a></li>
+                                <li><a href="#lead" data-cate="lead">마케팅/리더십</a></li>
+                                <li><a href="#care" data-cate="care">요양지원</a></li>
+                            </ul>
+                        </li>
+                    </ul>
+                </nav>
+            </aside>
+            <div class="sec_cont">
+                <div class="sec_bread">
+                    <ul>
+                        <li><a href="index.html">홈</a></li>
+                        <li><a href="series.html">시리즈</a></li>
+                        <li data-cate-name>전체 시리즈</li>
+                    </ul>
+                </div>
+                <div class="sec_tit">
+                    <h2 data-cate-name>전체 시리즈</h2>
+                    <p>함께 들으면 좋은 교육을 순서대로 묶었습니다.</p>
+                </div>
+                <div class="sr_wrap">
+
+                    <!-- 듣던 시리즈 : 가장 많이 진행한 시리즈를 아래 목록에서 읽어 채운다. 없으면 숨는다 -->
+                    <div class="sr_now" hidden>
+                        <div>
+                            <p>듣던 시리즈</p>
+                            <strong data-now="name"></strong>
+                        </div>
+                        <div class="pg-s">
+                            <dl><dt data-now="next"></dt><dd data-now="count"></dd></dl>
+                            <progress value="0" max="1" aria-label="시리즈 수료 과정"></progress>
+                        </div>
+                        <button type="button" class="bt-a-m po" data-now="go">이어보기<i class="arr-right"></i></button>
+                    </div>
+
+                    <div class="sr_area">
+                        <div class="bd_tit">
+                            <p class="sr_count" aria-live="polite">시리즈 <b></b></p>
+                            <div class="sr_util form-m">
+                                <select id="srView" aria-label="보기">
+                                    <option value="all">모두 보기</option>
+                                    <option value="ing">수강 중만</option>
+                                    <option value="like">관심 시리즈만</option>
+                                </select>
+                                <select id="srSort" aria-label="정렬">
+                                    <option value="pick">추천순</option>
+                                    <option value="date">최신순</option>
+                                    <option value="hours">짧은 시간순</option>
+                                </select>
+                                <input type="text" id="srSearch" placeholder="시리즈, 과정명 검색" aria-label="시리즈, 과정명 검색">
+                            </div>
+                        </div>
+                        <!-- 과정 data-state : done(수료) | ing(수강 중) | wait(신청 완료) | none(신청 전). 로그인 전에는 모두 none 으로 내린다 -->
+                        <ul class="sr_list">
+                        <li class="sr_item" id="s1" data-cate="care" data-date="2026-08-03">
+                            <div class="sr_head">
+                                <p class="ico care"><img src="resources/sample/img/main/el_ico05.svg" alt=""></p>
+                                <div class="info">
+                                    <p class="cate">요양지원</p>
+                                    <h3>요양 현장 첫걸음</h3>
+                                    <p class="desc">돌봄을 처음 시작하는 분이 현장에서 바로 쓰는 순서로 묶었습니다.</p>
+                                </div>
+                                <p class="sum" data-sum></p>
+                                <div class="sr_btn">
+                                    <button type="button" class="bt-a-m po" data-act></button>
+                                    <button type="button" class="like" aria-pressed="false" aria-label="요양 현장 첫걸음 관심 시리즈"></button>
+                                </div>
+                            </div>
+                            <ol class="sr_track">
+                                <li data-state="done" data-hours="4"><a href="#"><i></i><strong>돌봄의 이해와 직업윤리</strong><span></span></a></li>
+                                <li data-state="done" data-hours="6"><a href="#"><i></i><strong>이동과 식사 돕기 실무</strong><span></span></a></li>
+                                <li data-state="ing" data-hours="4"><a href="#"><i></i><strong>치매 어르신과 대화하기</strong><span></span></a></li>
+                                <li data-state="wait" data-hours="3"><a href="#"><i></i><strong>감염 예방과 위생 관리</strong><span></span></a></li>
+                                <li data-state="wait" data-hours="3"><a href="#"><i></i><strong>돌봄 기록 작성법</strong><span></span></a></li>
+                            </ol>
+                        </li>
+                        <li class="sr_item" id="s5" data-cate="lead" data-date="2026-10-12">
+                            <div class="sr_head">
+                                <p class="ico lead"><img src="resources/sample/img/main/el_ico03.svg" alt=""></p>
+                                <div class="info">
+                                    <p class="cate">마케팅/리더십</p>
+                                    <h3>처음 맡은 팀장의 리더십</h3>
+                                    <p class="desc">팀원과 대화하고 일을 나누는 법을 차례로 익힙니다.</p>
+                                </div>
+                                <p class="sum" data-sum></p>
+                                <div class="sr_btn">
+                                    <button type="button" class="bt-a-m po" data-act></button>
+                                    <button type="button" class="like" aria-pressed="false" aria-label="처음 맡은 팀장의 리더십 관심 시리즈"></button>
+                                </div>
+                            </div>
+                            <ol class="sr_track">
+                                <li data-state="none" data-hours="3"><a href="#"><i></i><strong>팀장이 하는 일</strong><span></span></a></li>
+                                <li data-state="ing" data-hours="10"><a href="#"><i></i><strong>사회서비스 현장의 의사소통</strong><span></span></a></li>
+                                <li data-state="none" data-hours="4"><a href="#"><i></i><strong>피드백과 면담</strong><span></span></a></li>
+                                <li data-state="none" data-hours="4"><a href="#"><i></i><strong>팀 안의 갈등 조정하기</strong><span></span></a></li>
+                            </ol>
+                        </li>
+                        <li class="sr_item" id="s3" data-cate="biz" data-date="2026-12-01">
+                            <div class="sr_head">
+                                <p class="ico biz"><img src="resources/sample/img/main/el_ico02.svg" alt=""></p>
+                                <div class="info">
+                                    <p class="cate">경영/회계/사무<em class="lb-s imp">새 시리즈</em></p>
+                                    <h3>사회서비스 기관 회계 입문</h3>
+                                    <p class="desc">예산부터 결산까지, 한 해 회계 업무를 따라가며 배웁니다.</p>
+                                </div>
+                                <p class="sum" data-sum></p>
+                                <div class="sr_btn">
+                                    <button type="button" class="bt-a-m po" data-act></button>
+                                    <button type="button" class="like" aria-pressed="false" aria-label="사회서비스 기관 회계 입문 관심 시리즈"></button>
+                                </div>
+                            </div>
+                            <ol class="sr_track">
+                                <li data-state="none" data-hours="4"><a href="#"><i></i><strong>재무회계 규칙 읽기</strong><span></span></a></li>
+                                <li data-state="none" data-hours="5"><a href="#"><i></i><strong>예산 세우기</strong><span></span></a></li>
+                                <li data-state="none" data-hours="4"><a href="#"><i></i><strong>지출 증빙과 전표</strong><span></span></a></li>
+                                <li data-state="none" data-hours="5"><a href="#"><i></i><strong>결산 보고서 만들기</strong><span></span></a></li>
+                            </ol>
+                        </li>
+                        <li class="sr_item" id="s2" data-cate="care" data-date="2026-11-16">
+                            <div class="sr_head">
+                                <p class="ico care"><img src="resources/sample/img/main/el_ico05.svg" alt=""></p>
+                                <div class="info">
+                                    <p class="cate">요양지원</p>
+                                    <h3>보호자와 함께하는 돌봄</h3>
+                                    <p class="desc">보호자 상담과 민원을 다루는 세 과정입니다.</p>
+                                </div>
+                                <p class="sum" data-sum></p>
+                                <div class="sr_btn">
+                                    <button type="button" class="bt-a-m po" data-act></button>
+                                    <button type="button" class="like" aria-pressed="false" aria-label="보호자와 함께하는 돌봄 관심 시리즈"></button>
+                                </div>
+                            </div>
+                            <ol class="sr_track">
+                                <li data-state="none" data-hours="2"><a href="#"><i></i><strong>보호자 첫 상담 준비</strong><span></span></a></li>
+                                <li data-state="none" data-hours="3"><a href="#"><i></i><strong>상태 변화 알리기</strong><span></span></a></li>
+                                <li data-state="none" data-hours="3"><a href="#"><i></i><strong>민원에 대처하기</strong><span></span></a></li>
+                            </ol>
+                        </li>
+                        <li class="sr_item" id="s4" data-cate="biz" data-date="2026-09-07">
+                            <div class="sr_head">
+                                <p class="ico biz"><img src="resources/sample/img/main/el_ico02.svg" alt=""></p>
+                                <div class="info">
+                                    <p class="cate">경영/회계/사무</p>
+                                    <h3>업무가 빨라지는 문서 실무</h3>
+                                    <p class="desc">매일 쓰는 문서를 빠르고 정확하게 만드는 법을 다룹니다.</p>
+                                </div>
+                                <p class="sum" data-sum></p>
+                                <div class="sr_btn">
+                                    <button type="button" class="bt-a-m po" data-act></button>
+                                    <button type="button" class="like" aria-pressed="false" aria-label="업무가 빨라지는 문서 실무 관심 시리즈"></button>
+                                </div>
+                            </div>
+                            <ol class="sr_track">
+                                <li data-state="none" data-hours="3"><a href="#"><i></i><strong>공문서 작성 기본</strong><span></span></a></li>
+                                <li data-state="none" data-hours="5"><a href="#"><i></i><strong>엑셀로 이용자 명단 관리</strong><span></span></a></li>
+                                <li data-state="none" data-hours="6"><a href="#"><i></i><strong>사업계획서 쓰기</strong><span></span></a></li>
+                                <li data-state="ing" data-hours="4"><a href="#"><i></i><strong>개인정보 보호 실무</strong><span></span></a></li>
+                            </ol>
+                        </li>
+                        <li class="sr_item" id="s6" data-cate="lead" data-date="2026-12-08">
+                            <div class="sr_head">
+                                <p class="ico lead"><img src="resources/sample/img/main/el_ico03.svg" alt=""></p>
+                                <div class="info">
+                                    <p class="cate">마케팅/리더십<em class="lb-s imp">새 시리즈</em></p>
+                                    <h3>우리 기관 알리기</h3>
+                                    <p class="desc">홍보 글과 사진, 누리소통망 운영을 한 번에 배웁니다.</p>
+                                </div>
+                                <p class="sum" data-sum></p>
+                                <div class="sr_btn">
+                                    <button type="button" class="bt-a-m po" data-act></button>
+                                    <button type="button" class="like" aria-pressed="false" aria-label="우리 기관 알리기 관심 시리즈"></button>
+                                </div>
+                            </div>
+                            <ol class="sr_track">
+                                <li data-state="none" data-hours="3"><a href="#"><i></i><strong>홍보 글 쓰기</strong><span></span></a></li>
+                                <li data-state="none" data-hours="2"><a href="#"><i></i><strong>휴대폰으로 사진 찍기</strong><span></span></a></li>
+                                <li data-state="none" data-hours="4"><a href="#"><i></i><strong>누리소통망 채널 운영</strong><span></span></a></li>
+                            </ol>
+                        </li>
+                        </ul>
+                        <div class="emptyBox" hidden>
+                            <p>해당하는 시리즈가 없습니다</p>
+                            <button type="button" class="bt-b-m sr_reset">조건 초기화</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </article>
+
+    <footer>
+    <img src="resources/sample/img/common/symbol_w.svg" alt="" class="f_obj">
+    <div class="f_head">
+        <div class="inner">
+            
+            <div class="f_logos">
+                <a href="" class="logo"></a>
+            </div>
+            <address>
+                <dl class="val-add">
+                    <dt>주소</dt>
+                    <dd>대전 유성구 지족로 364번길 92, 2층 소상공인시장진흥공단</dd>
+                </dl>
+                <dl class="val-call">
+                    <dt>대표전화</dt>
+                    
+                    <dd>02-6341-3315  |  평일 10:00 ~ 18:00 (주말공휴일 휴무) / 휴게시간 11:30 ~ 13:30</dd>
+                </dl>
+                <dl class="val-email">
+                    <dt>이메일</dt>
+                    <dd>sj.lee@snet-hrd.com</dd>
+                </dl>
+                
+                <dl class="val-zone">
+                    <dt><label for="footerZone">권역별 전문기관</label></dt>
+                    <dd>
+                        <select id="footerZone">
+                            <option value="SEOUL_GANGWON_IC" data-tel="02-6332-3003">서울·강원·인천권</option>
+                            <option value="GYEONGGI" data-tel="1600-6185">경기권</option>
+                            <option value="CHUNG_HONAM_JEJU" data-tel="02-782-8877">충청·호남·제주권</option>
+                            <option value="GYEONGSANG" data-tel="070-4322-3945">경상권</option>
+                        </select>
+                        
+                        <p id="footerZoneTel">02-6332-3003</p>
+                    </dd>
+                </dl>
+            </address>
+			<!--
+            <div class="f_side">
+                <em>법정의무교육, 똑똑하게 시작하세요</em>
+                <p>내가 들어야 할 법정의무교육, <br>
+                    직업군별로 한눈에 확인하세요!</p>
+                <a href="" class="bt-a-m po">수강신청하기 <i class="arr-right"></i></a>
+            </div>
+			-->
+        </div>
+    </div>
+    <div class="f_body">
+        <div class="inner">
+            <p>Copyright (C) 2026 디지털닥터. All rights reserved.</p>
+            <div class="ft_info">
+                <ul>
+                    
+                    <li class="f_import"><a href="/policy">개인정보처리방침</a></li>
+                    <li><a href="/terms">이용약관</a></li>
+                </ul>
+                <button type="button" class="topBtn" title="상단으로 이동합니다"></button>
+            </div>
+        </div>
+    </div>
+</footer>
+    <script src="resources/sample/js/common.js"></script>
+    <script src="resources/sample/js/sub.js"></script>
+    <script src="resources/sample/js/series.js"></script>
+</body>
+</html>

@@ -2,6 +2,8 @@ package com.snet.musicapk;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -10,6 +12,7 @@ import androidx.annotation.Nullable;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
 import androidx.media3.common.audio.AudioProcessor;
@@ -39,18 +42,30 @@ public class PlaybackService extends MediaSessionService {
     static volatile PlaybackService instance;
     /** 재생 중인 목록의 폴더. 곡 위치를 폴더별 마지막 곡과 함께 저장할 때 쓴다. */
     static volatile String queueFolder;
+    /** 재생 중인 목록의 이름과 곡 길이. 위젯이 폴더 이름과 폴더 진행률을 보여줄 때 쓴다. */
+    static volatile String queueName;
+    static volatile long[] queueDurations;
+    /** 한 곡만 재생: 곡이 끝나면 다음 곡으로 넘어가지 않고 멈춘다. 반복은 플레이어의 repeatMode가 맡는다. */
+    static volatile boolean playOnce;
+    /** 앨범아트 숨기기: 알림·잠금화면의 앨범아트도 흐리게 한다(ArtLoader). 앱 화면 없이 서비스만 켜져도 알도록 저장해 둔다. */
+    static volatile boolean hideArt;
 
     private MediaSession session;
     private ExoPlayer exo;
     private ResumeStore resume;
     private final Handler main = new Handler(Looper.getMainLooper());
     private long sleepDeadline;
+    private int widgetTick;
     private boolean sleepAtEnd;
 
     private final Runnable saver = new Runnable() {
         @Override
         public void run() {
             saveNow();
+            logListen();
+            if (++widgetTick % 5 == 0) {
+                MusicWidget.updateProgress(PlaybackService.this); // 10초마다 위젯 진행률
+            }
             if (exo != null && exo.isPlaying()) {
                 main.postDelayed(this, SAVE_INTERVAL_MS);
             }
@@ -77,12 +92,20 @@ public class PlaybackService extends MediaSessionService {
     private final Player.Listener listener = new Player.Listener() {
         @Override
         public void onIsPlayingChanged(boolean isPlaying) {
+            logListen();
             main.removeCallbacks(saver);
             if (isPlaying) {
                 main.postDelayed(saver, SAVE_INTERVAL_MS);
             } else {
                 saveNow();
             }
+            MusicWidget.update(PlaybackService.this);
+        }
+
+        @Override
+        public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
+            logListen();
+            MusicWidget.update(PlaybackService.this);
         }
 
         @Override
@@ -95,6 +118,9 @@ public class PlaybackService extends MediaSessionService {
                 resume.clear(oldPosition.mediaItem.mediaId);
             }
             saveNow();
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                MusicWidget.updateProgress(PlaybackService.this);
+            }
         }
 
         @Override
@@ -102,6 +128,7 @@ public class PlaybackService extends MediaSessionService {
             if (state == Player.STATE_ENDED) {
                 saveNow();
             }
+            MusicWidget.update(PlaybackService.this);
         }
 
         @Override
@@ -109,12 +136,18 @@ public class PlaybackService extends MediaSessionService {
             if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
                 setSleep(0, false);
             }
+            MusicWidget.update(PlaybackService.this);
         }
     };
 
     /** 남은 시간에 따른 음량. 끝나기 직전까지 서서히 줄인다. */
     static float sleepVolume(long leftMs) {
         return leftMs >= SLEEP_FADE_MS ? 1f : Math.max(0f, (float) leftMs / SLEEP_FADE_MS);
+    }
+
+    /** 들은 시간을 재생 기록에 더한다. 화면이 꺼져 있어도 서비스가 직접 센다. */
+    void logListen() {
+        ListenLog.get().tick(this, exo, queueFolder, queueName);
     }
 
     void saveNow() {
@@ -137,11 +170,63 @@ public class PlaybackService extends MediaSessionService {
         sleepAtEnd = endOfTrack;
         if (exo != null) {
             exo.setVolume(1f);
-            exo.setPauseAtEndOfMediaItems(endOfTrack);
+            exo.setPauseAtEndOfMediaItems(endOfTrack || playOnce);
         }
         if (sleepDeadline != 0) {
             main.post(sleepTick);
         }
+    }
+
+    /** 한 곡만 재생을 켜고 끈 뒤 곡 끝에서 멈출지 다시 정한다. */
+    void applyPlayOnce() {
+        if (exo != null) {
+            exo.setPauseAtEndOfMediaItems(sleepAtEnd || playOnce);
+        }
+    }
+
+    private static SharedPreferences artPrefs(Context context) {
+        return context.getSharedPreferences("art", MODE_PRIVATE);
+    }
+
+    /** 위젯은 서비스가 꺼져 있어도 그려지므로 저장된 값을 바로 읽는다. */
+    static boolean artHidden(Context context) {
+        return artPrefs(context).getBoolean("hide", false);
+    }
+
+    /** 앨범아트 숨기기를 저장하고, 떠 있는 알림·잠금화면 카드에 바로 반영한다. 메인 스레드에서만 쓴다. */
+    static void setHideArt(Context context, boolean hide) {
+        boolean changed = artHidden(context) != hide;
+        hideArt = hide;
+        if (!changed) {
+            return;
+        }
+        artPrefs(context).edit().putBoolean("hide", hide).apply();
+        PlaybackService service = instance;
+        if (service != null) {
+            service.refreshArt();
+        }
+        MusicWidget.reloadArt(context);
+    }
+
+    /**
+     * 세션은 트랙 정보가 달라져야 그림을 다시 읽는다. 정보를 비교할 때 extras는 있는지 없는지만 보므로
+     * 빈 extras를 넣었다 뺐다 해서 다르게 만든다. 주소가 그대로라 재생은 끊기지 않는다.
+     */
+    private void refreshArt() {
+        MediaItem item = exo == null ? null : exo.getCurrentMediaItem();
+        if (item == null) {
+            return;
+        }
+        MediaMetadata meta = item.mediaMetadata;
+        exo.replaceMediaItem(exo.getCurrentMediaItemIndex(), item.buildUpon()
+            .setMediaMetadata(meta.buildUpon().setExtras(meta.extras == null ? new Bundle() : null).build())
+            .build());
+    }
+
+    /** 위젯이 같은 프로세스에서 바로 조작한다. 메인 스레드에서만 쓴다. */
+    @Nullable
+    Player player() {
+        return exo;
     }
 
     long sleepLeft() {
@@ -156,6 +241,7 @@ public class PlaybackService extends MediaSessionService {
     public void onCreate() {
         super.onCreate();
         requestedSpeed = 1f;
+        hideArt = artHidden(this);
         resume = new ResumeStore(this);
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this) {
             @Override
@@ -183,7 +269,13 @@ public class PlaybackService extends MediaSessionService {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build();
         exo.addListener(listener);
-        session = new MediaSession.Builder(this, exo).setCallback(new Callback()).build();
+        exo.setPauseAtEndOfMediaItems(playOnce);
+        // 알림·퀵패널의 미디어 카드를 누르면 앱의 재생 화면을 연다.
+        session = new MediaSession.Builder(this, exo)
+            .setCallback(new Callback())
+            .setBitmapLoader(new ArtLoader(this))
+            .setSessionActivity(MusicWidget.openPlayer(this))
+            .build();
         instance = this;
     }
 
@@ -205,6 +297,8 @@ public class PlaybackService extends MediaSessionService {
     @Override
     public void onDestroy() {
         saveNow();
+        logListen();
+        ListenLog.get().flush(this);
         main.removeCallbacksAndMessages(null);
         instance = null;
         exo = null;
@@ -212,6 +306,7 @@ public class PlaybackService extends MediaSessionService {
         session.release();
         session = null;
         super.onDestroy();
+        MusicWidget.update(this); // 버튼을 '앱 열기'로 바꿔 그린다.
     }
 
     /**

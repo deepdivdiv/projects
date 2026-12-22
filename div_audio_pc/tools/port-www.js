@@ -64,7 +64,7 @@ const html = patcher(source)
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">`)
   .put('<link rel="stylesheet" href="theme.css">', '<link rel="stylesheet" href="theme.css">\n<link rel="stylesheet" href="pc.css">')
   // 제목 표시줄 없이 창 단추를 화면 안에 둔다. 미니 플레이어와 플로팅(항상 위) 화면도 넣는다.
-  .put('<div id="bg"><img id="bgArt" alt=""></div>', `<div id="bg"><img id="bgArt" alt=""></div>
+  .put(/<div id="bg">.*<\/div>/.exec(source)[0], `${/<div id="bg">.*<\/div>/.exec(source)[0]}
 
 <!-- 창 단추 -->
 <div id="winbar" class="winbar">
@@ -149,6 +149,7 @@ const html = patcher(source)
   <button id="rowInfo">자세히 보기</button>
   <button id="rowTags">태그 편집</button>
   <button id="rowReveal">파일 위치 열기</button>
+  <button id="rowMarks">북마크 내보내기</button>
   <button id="rowRemove" class="danger">목록에서 빼기</button>
 </div>
 
@@ -181,8 +182,9 @@ const html = patcher(source)
   </div>`)
   // 재생 화면의 빈 앨범아트 자리: 폰의 음표 대신 PC는 원판 그림을 쓴다.
   .put(/<div class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true">([\s\S]*?)<\/svg>/.exec(source)[1], DISC('1.4'))
-  .cut('<span class="spacer"></span>\n    <button id="btnFiles"', '<button id="btnMarks"', `<button id="btnFold" class="icon" aria-label="플레이어 접기 (P)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4v16" stroke="currentColor" stroke-width="2"/><path d="m13 9 3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    <span class="spacer"></span>
+  // 다이얼 디자인은 가운데 자리(spacer 안)에 폴더 이름을 쓴다.
+  .cut('<span class="spacer"><span id="dialFolder"', '<button id="btnMarks"', `<button id="btnFold" class="icon" aria-label="플레이어 접기 (P)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4v16" stroke="currentColor" stroke-width="2"/><path d="m13 9 3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <span class="spacer"><span id="dialFolder" class="ellipsis"></span></span>
     `)
   .put('<button id="miniPlay"', `<button id="miniExpand" class="icon" aria-label="플레이어 펼치기 (P)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4v16" stroke="currentColor" stroke-width="2"/><path d="m16 9-3 3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button id="miniPlay"`)
@@ -200,6 +202,8 @@ const html = patcher(source)
       <p class="setNote first">Space: 재생/정지<br>Enter: 고른 곡 재생<br>Delete: 고른 곡을 목록에서 빼기<br>Ctrl + A: 전체 선택<br>Ctrl + O: 파일 추가<br>Ctrl + S: 지금 목록을 재생목록으로 저장<br>Ctrl + L: 저장한 재생목록 불러오기<br>← →: 뒤로/앞으로 건너뛰기<br>Ctrl + ← →: 이전/다음 곡<br>↑ ↓: 음량<br>B: 북마크 추가<br>S: 재생 속도 변경<br>P: 플레이어 접기/펼치기<br>Ctrl + F: 목록 검색<br>Esc: 뒤로 가기<br>키보드의 미디어 키도 사용할 수 있습니다.</p>`)
   .put('<button id="exportShare" class="cta ghost">텍스트 공유</button>', '<button id="exportShare" class="cta ghost">텍스트 복사</button>')
   .put('<button id="excerptShare" class="cta ghost">공유하기</button>', '<button id="excerptShare" class="cta ghost">이미지 복사</button>')
+  // 북마크 이미지: 공유 대신 복사
+  .put('<button id="guideShare" class="cta ghost">공유하기</button>', '<button id="guideShare" class="cta ghost">이미지 복사</button>')
   .put('<div id="busy" class="dim" hidden><p>불러오는 중…</p></div>\n', '')
   .put('<script src="libutil.js"></script>\n', '')
   .text();
@@ -216,16 +220,23 @@ const app = patcher(read('app.js'))
     if (id === 'player') rememberReturn();
     for (const s of ['folders', 'player', 'sheet', 'settings']) $(s).hidden = s !== id;
     rememberUi();
+    renderDial();
   }`,
     `const wideMq = matchMedia('(min-width: 860px)');
   const isWide = () => wideMq.matches;
   let leftScreen = 'folders';
+  // 넓은 창에서는 플레이어가 hidden이어도 목록 옆에 보인다(pc.css). 접으면(folded) 안 보인다.
+  const playerShown = () => $('player').getClientRects().length > 0;
   function show(id) {
     if (id !== 'player') leftScreen = id;
     const shown = isWide() && id === 'player' ? leftScreen : id;
     for (const s of ['folders', 'player', 'sheet', 'settings']) $(s).hidden = s !== shown;
+    renderDial();
   }
   wideMq.addEventListener('change', () => show(leftScreen));`)
+  // 다이얼, 회전목마, 비트 물결은 플레이어가 보일 때만 움직인다. PC는 플레이어를 접고 펼 때 body의 클래스가 바뀐다.
+  .put(`  new MutationObserver(renderCarousel).observe($('player'), { attributes: true, attributeFilter: ['hidden'] });`, `  new MutationObserver(renderCarousel).observe($('player'), { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(() => { renderCarousel(); renderDial(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });`)
   // 보던 화면 기억은 플립 폰이 화면을 다시 만들 때를 위한 것이라 PC는 쓰지 않는다.
   .cut('  // ---- 보던 화면 기억 ----', '  function setSeek(')
   .put(`settingsFrom = $('player').hidden ? 'folders' : 'player';`, `if (!$('settings').hidden) return; // 넓은 창에서는 설정이 열린 채로 톱니바퀴를 또 누를 수 있다.
@@ -258,7 +269,8 @@ const app = patcher(read('app.js'))
   .cut('  // ---- 폴더 즐겨찾기 ----', '  function fmtSize(n) {', `  function closeSheet() { show(isWide() ? 'folders' : 'player'); }\n`)
   .cut('  async function browse(path) {', '  function renderMini() {')
   // 북마크 들여오기가 원래 폴더를 확인할 때 쓴다. PC는 '불러오는 중' 창이 없다.
-  .cut('  // 폴더를 읽는 동안 오래 걸리면', '  function renderMini() {', `  const listDir = path => B.listDir(path);\n`)
+  // 폴더 아이콘 CD 돌리기와 배경 일렁임(tickWave)은 같은 타이머(tickDirs)가 움직인다. PC는 재생목록의 폴더 줄에 쓴다.
+  .cut('  // 폴더를 읽는 동안 오래 걸리면', '  function renderMini() {', `  const listDir = path => B.listDir(path);\n` + /  \/\/ 재생 중인 폴더의 CD 회전과[\s\S]*?\n  \}\n(?=  \/\/ 재생 중인 폴더의 CD에는)/.exec(read('app.js'))[0].replace(/\$\('browseList'\)/g, `$('playlist')`))
   // 폴더를 통째로 골라 태그를 고치는 것은 폰의 폴더 탐색용이다. PC는 재생목록에서 고른 곡을 고친다.
   .cut('  async function editFolderTags(item) {', '  async function openTagEditor(')
   // 파일 관리(길게 누르기, 삭제, 이름 바꾸기)는 빼고 태그 편집만 남긴다. PC는 쓰기 권한을 따로 받지 않는다.
@@ -305,14 +317,43 @@ const app = patcher(read('app.js'))
       lastExport = r.path;`)
   .put(`$('exportShare').onclick = () => { B.shareText(\`\${exportTitle()} 북마크\`, exporting.text).catch(() => toast('공유하지 못했습니다.')); };`,
     `$('exportShare').onclick = () => { B.shareText('', exporting.text).then(() => toast('클립보드에 복사했습니다.'), () => toast('복사하지 못했습니다.')); };`)
-  .put(`      await B.saveImage(excerptName(), excerptData());
-      $('excerptMenu').hidden = true;
-      toast(isIOS ? '사진 앱에 저장했습니다.' : '갤러리의 DAA 앨범에 저장했습니다.');`, `      const r = await B.saveImage(excerptName(), excerptData());
-      if (r.cancelled) return;
-      $('excerptMenu').hidden = true;
-      savedToast(r.path);`)
-  .put(`$('excerptShare').onclick = () => { B.shareFile(excerptName(), 'image/jpeg', { data: excerptData() }).catch(() => toast('공유하지 못했습니다.')); };`,
-    `$('excerptShare').onclick = () => { B.copyImage(excerptData()).then(() => toast('이미지를 클립보드에 복사했습니다.'), () => toast('복사하지 못했습니다.')); };`)
+  // 북마크 하나 이미지: 저장할 자리를 고르다 취소할 수 있고, 공유 대신 복사한다. 움짤(GIF)은 파일로 복사한다.
+  .put(`    await B.saveImage(out.name, out.data);
+    $('excerptMenu').hidden = true;
+    toast(isIOS ? '사진 앱에 저장했습니다.' : '갤러리의 DAA 앨범에 저장했습니다.');`, `    const r = await B.saveImage(out.name, out.data);
+    if (r.cancelled) return;
+    $('excerptMenu').hidden = true;
+    savedToast(r.path);`)
+  .put(`$('excerptShare').onclick = () => exportExcerpt(out => B.shareFile(out.name, out.mime, { data: out.data }), '공유하지 못했습니다.');`,
+    `$('excerptShare').onclick = () => exportExcerpt(async out => {
+    if (out.mime === 'image/gif') { await B.copyFile(out.name, out.data); toast('움짤 파일을 클립보드에 복사했습니다.'); }
+    else { await B.copyImage(out.data); toast('이미지를 클립보드에 복사했습니다.'); }
+  }, '복사하지 못했습니다.');`)
+  // 폴더 줄에서 연 내보내기는 첫 범위를 '이 폴더'로 적는다.
+  .put("'chip' + (key === scope ? ' on' : ''), `${label} ${count}`", "'chip' + (key === scope ? ' on' : ''), `${(key === 'here' && base.scopeLabel) || label} ${count}`")
+  // 북마크 여러 개 이미지: 저장할 자리를 고르다 취소할 수 있고, 공유 대신 복사한다.
+  .put(`    let saved = 0;
+    try {
+      for (const p of guide.pages) {`, `    let saved = 0, last = '';
+    try {
+      for (const p of guide.pages) {`)
+  .put(`        await B.saveImage(guideName(p), guideData(canvas));
+        saved++;`, `        const r = await B.saveImage(guideName(p), guideData(canvas));
+        if (r.cancelled) break;
+        last = r.path;
+        saved++;`)
+  .put(`      toast(\`이미지 \${saved}장을 \` + (isIOS ? '사진 앱에 저장했습니다.' : '갤러리의 DAA 앨범에 저장했습니다.'));`, `      if (saved) savedToast(last);`)
+  .put(`  $('guideShare').onclick = () => {
+    const p = guide.pages[guide.page];
+    B.shareFile(guideName(p), 'image/jpeg', { data: guideData($('guideCanvas')) }).catch(() => toast('공유하지 못했습니다.'));
+  };`, `  $('guideShare').onclick = async () => {
+    const { pages, page } = guide, canvas = document.createElement('canvas');
+    try {
+      await drawGuide(canvas, pages[page]);
+      await B.copyImage(guideData(canvas));
+      toast(pages.length > 1 ? \`이미지 \${pages.length}장 중 \${page + 1}번째를 클립보드에 복사했습니다.\` : '이미지를 클립보드에 복사했습니다.');
+    } catch (e) { toast('복사하지 못했습니다.'); }
+  };`)
   .put(`      await B.saveText(backupName(), await backupText());
       toast(SAVED_TEXT);`, `      const r = await B.saveText(backupName(), await backupText());
       if (!r.cancelled) savedToast(r.path);`)
@@ -392,7 +433,8 @@ const app = patcher(read('app.js'))
   B.appVersion().then(version => { $('appVersion').textContent = \`DIV AUDIO APP 버전 \${version}\`; });
   start();
 `)
-  .text();
+  .text()
+  .split(`!$('player').hidden`).join('playerShown()');
 
 // ---- 복사 ----
 if (DRY) {
@@ -403,7 +445,8 @@ if (DRY) {
 fs.mkdirSync(TO, { recursive: true });
 fs.writeFileSync(path.join(TO, 'index.html'), html);
 fs.writeFileSync(path.join(TO, 'app.js'), app);
-for (const f of ['style.css', 'theme.css', 'gestures.js']) fs.copyFileSync(path.join(FROM, f), path.join(TO, f));
+// dial.js: 다이얼 디자인, carousel.js·horse.js: 회전목마 디자인(horse.js는 처음 켤 때만 읽는다), gif.js: 움짤 내보내기, noise.png: 블랙 테마 배경 입자
+for (const f of ['style.css', 'theme.css', 'gestures.js', 'playlog.js', 'gif.js', 'dial.js', 'carousel.js', 'horse.js', 'noise.png']) fs.copyFileSync(path.join(FROM, f), path.join(TO, f));
 // 북마크 이미지 글꼴(Pretendard, 리디바탕)
 fs.cpSync(path.join(FROM, 'fonts'), path.join(TO, 'fonts'), { recursive: true });
 fs.rmSync(path.join(TO, 'libutil.js'), { force: true });

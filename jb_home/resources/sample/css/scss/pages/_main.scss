@@ -13,6 +13,7 @@
 ----------------------- */
 main {
     background: url(set.$img-url + 'main/mainVisual.png') no-repeat center center / cover;
+    min-height: 48rem;
     .m_inner {
         @include set.base-width();
         display: flex; align-items: center; gap: 2rem;
@@ -286,9 +287,7 @@ main {
         padding: 2rem 3.2rem 2.4rem;
         background: set.$gray-0;
         border: .1rem solid set.$gray-10;
-        border-radius: 1.6rem;
         min-height: 28rem;
-        box-shadow: 0 10px 23px 3px rgba(set.$gray-100, 0.04);   // .barTab 과 같은 그림자
         @include set.res-tablet() { padding: 1.6rem 2rem 2rem; border-radius: 1.2rem; }
 
         .nz_head {
@@ -331,7 +330,6 @@ main {
             height: 100%; min-height: 24rem;
             box-sizing: border-box;
             padding: 3.2rem 4rem;
-            border-radius: 1.6rem;
             color: set.$gray-0;
             background: url(set.$img-url + "main/nzEvent.png") no-repeat center center / cover;
             // background-color: set.$mCol-120;

@@ -1,7 +1,7 @@
 {
   "name": "div-audio-pc",
   "productName": "DIV AUDIO APP",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "DIV AUDIO APP for Windows",
   "main": "main.js",
   "private": true,

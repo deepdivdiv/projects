@@ -114,8 +114,139 @@
     if (name === 'window') windowCb(data);
   });
 
+  // ---- 다이얼 파형, 비트 물결: 파일 조각을 풀어 소리 크기를 잰다 ----
+  // 폰은 네이티브 디코더로 원하는 곳만 푼다. PC는 Chromium 디코더를 쓰는데 조각만 풀 수 있는 형식은 MP3다(프레임마다 다시 맞춘다).
+  // 다른 형식은 작은 파일(SCAN_WHOLE_MAX)만 통째로 낮은 표본율로 푼다. 못 구하면 실패를 돌려주고, 앱이 고른 눈금·일정한 박자로 대신한다.
+  const SCAN_RATE = 11025, SCAN_WHOLE_MAX = 40 * 1024 * 1024, WAVE_PIECE = 24 * 1024, WAVE_RANGE_DB = 30, BEAT_HOP_MS = 20, BEAT_GAP_MS = 180;
+  const scanCtx = new OfflineAudioContext(1, 1, SCAN_RATE);
+  const isMp3 = uri => /\.mp3$/i.test(decodeURIComponent(uri));
+  let whole = { uri: null, pcm: null }; // 통째로 푼 트랙 하나(비트를 30초씩 다시 찾을 때 또 풀지 않는다)
+  async function fetchBytes(uri, start, end) {
+    const r = await fetch(mediaUrl(uri), { headers: { Range: `bytes=${start}-${end}` } });
+    if (!r.ok) throw new Error('읽지 못했습니다.');
+    const total = Number((/\/(\d+)$/.exec(r.headers.get('content-range') || '') || [])[1]) || 0;
+    return { bytes: await r.arrayBuffer(), total };
+  }
+  const fileSize = async uri => (await fetchBytes(uri, 0, 0)).total;
+  // 첫 채널만 쓴다(폰도 그렇다).
+  const decode = bytes => scanCtx.decodeAudioData(bytes).then(b => b.getChannelData(0));
+  async function wholePcm(uri, size) {
+    if (whole.uri === uri) return whole.pcm;
+    if (size > SCAN_WHOLE_MAX) return null;
+    const pcm = await decode((await fetchBytes(uri, 0, size - 1)).bytes);
+    whole = { uri, pcm };
+    return pcm;
+  }
+  const energy = (pcm, from, to) => {
+    let sum = 0;
+    for (let k = from; k < to; k++) sum += pcm[k] * pcm[k];
+    return to > from ? sum / (to - from) : 0;
+  };
+  async function scanWave(uri, points) {
+    const stale = () => !q[i] || q[i].uri !== uri;
+    const size = await fileSize(uri);
+    if (!size) throw new Error('읽지 못했습니다.');
+    const db = new Array(points).fill(-90);
+    const pcm = isMp3(uri) ? null : await wholePcm(uri, size);
+    if (pcm) {
+      // 폰처럼 지점마다 0.15초를 잰다.
+      const win = Math.round(SCAN_RATE * 0.15);
+      for (let p = 0; p < points; p++) {
+        const at = Math.floor((p + 0.5) * pcm.length / points);
+        db[p] = 10 * Math.log10(energy(pcm, Math.max(0, at - win / 2), Math.min(pcm.length, at + win / 2)) + 1e-9);
+      }
+    } else if (isMp3(uri)) {
+      for (let p = 0; p < points; p++) {
+        if (stale()) return null;
+        const at = Math.max(0, Math.floor((p + 0.5) * size / points) - WAVE_PIECE / 2);
+        try {
+          const part = await decode((await fetchBytes(uri, at, Math.min(size - 1, at + WAVE_PIECE - 1))).bytes);
+          db[p] = 10 * Math.log10(energy(part, 0, part.length) + 1e-9);
+        } catch { db[p] = p ? db[p - 1] : -90; } // 풀지 못한 조각은 앞 지점 값으로
+      }
+    } else throw new Error('조각을 풀 수 없는 형식입니다.');
+    if (stale()) return null;
+    const top = [...db].sort((a, b) => a - b)[Math.floor(points * 0.95)];
+    return { levels: db.map(v => (top < -80 ? 0 : Math.max(0, Math.min(1, (v - top + WAVE_RANGE_DB) / WAVE_RANGE_DB)))) };
+  }
+  // 소리 크기(dB)가 바로 앞보다 확 커지는 순간을 비트로 본다. 폰의 BeatScanner.detect와 같은 계산이다.
+  function detectBeats(pcm, startMs, from, to) {
+    const hop = Math.round(SCAN_RATE * BEAT_HOP_MS / 1000), hops = [];
+    for (let k = 0; k + hop <= pcm.length; k += hop) {
+      const t = startMs + k * 1000 / SCAN_RATE;
+      if (t >= from && t <= to) hops.push([Math.round(t), 10 * Math.log10(energy(pcm, k, k + hop) + 1e-9)]);
+    }
+    const n = hops.length, flux = new Array(n).fill(0);
+    for (let k = 0; k < n; k++) {
+      let prev = 0, c = 0;
+      for (let j = Math.max(0, k - 8); j < k; j++) { prev += hops[j][1]; c++; }
+      prev = c ? prev / c : hops[k][1];
+      flux[k] = hops[k][1] > -50 ? Math.max(0, hops[k][1] - prev) : 0;
+    }
+    const mean = n ? flux.reduce((a, b) => a + b, 0) / n : 0;
+    const std = n ? Math.sqrt(Math.max(0, flux.reduce((a, b) => a + b * b, 0) / n - mean * mean)) : 0;
+    const threshold = Math.max(2.5, mean + std), top = Math.max(threshold, ...flux);
+    const times = [], power = [];
+    let last = -Infinity;
+    for (let k = 1; k + 1 < n; k++) {
+      if (flux[k] < threshold || flux[k] < flux[k - 1] || flux[k] < flux[k + 1]) continue;
+      const t = hops[k][0];
+      if (t - last < BEAT_GAP_MS) continue;
+      last = t;
+      times.push(t);
+      power.push(Math.round(Math.min(1, 0.35 + 0.65 * (flux[k] - threshold) / Math.max(1e-6, top - threshold)) * 100) / 100);
+    }
+    return { from, to: n ? hops[n - 1][0] : to, times, power };
+  }
+  async function scanBeats(uri, from, to) {
+    const size = await fileSize(uri);
+    if (!size) throw new Error('읽지 못했습니다.');
+    if (!isMp3(uri)) {
+      const pcm = await wholePcm(uri, size);
+      if (!pcm) throw new Error('조각을 풀 수 없는 형식입니다.');
+      const a = Math.floor(from * SCAN_RATE / 1000), b = Math.min(pcm.length, Math.ceil(to * SCAN_RATE / 1000));
+      return detectBeats(pcm.subarray(a, b), a * 1000 / SCAN_RATE, from, to);
+    }
+    // MP3: 시간에 맞는 바이트 자리를 비율로 잡는다(고정 비트레이트면 거의 맞다). 앞뒤로 조금 넉넉히 읽는다.
+    const dur = (q[i] && q[i].uri === uri && duration()) || 0;
+    if (!dur) throw new Error('길이를 모릅니다.');
+    const pad = 1000, start = Math.max(0, from - pad), end = Math.min(dur, to + pad);
+    const a = Math.floor(start / dur * size), b = Math.min(size - 1, Math.ceil(end / dur * size));
+    const pcm = await decode((await fetchBytes(uri, a, b)).bytes);
+    return detectBeats(pcm, a / size * dur, from, to);
+  }
+
+  // ---- 앨범아트 숨기기: 윈도우 재생 표시(미디어 카드)에도 흐린 그림을 보낸다 ----
+  let hideArt = false, meta = null;
+  function blurred(src) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = c.height = 256;
+        const g = c.getContext('2d');
+        g.filter = 'blur(10px) saturate(1.3)';
+        g.drawImage(img, -24, -24, 304, 304); // 흐린 가장자리가 비치지 않게 조금 크게 그린다
+        resolve(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+  async function applyMeta() {
+    if (!meta) return;
+    const m = meta;
+    const art = m.art && hideArt ? await blurred(m.art) : m.art;
+    if (m !== meta) return;
+    session.metadata = new MediaMetadata({ title: m.title, artist: m.album, artwork: art ? [{ src: art, sizes: '512x512', type: 'image/jpeg' }] : [] });
+  }
+
   window.Bridge = {
     appVersion: () => N.version(),
+    scanWave,
+    scanBeats,
+    async setHideArt(hide) { hideArt = !!hide; applyMeta(); },
+    copyFile: (name, data) => N.call('copyFile', name, data),
     collect: paths => N.call('collect', paths),
     pickFiles: () => N.call('pickFiles'),
     pickFolder: () => N.call('pickFolder'),
@@ -169,7 +300,7 @@
       audio.pause();
       audio.removeAttribute('src');
       audio.load();
-      session.metadata = null;
+      session.metadata = null; meta = null;
       document.title = 'DIV AUDIO APP';
     },
     async getResume(folderPath, uris) {
@@ -212,7 +343,8 @@
     },
     setVolume: v => { volume.gain.value = v * v; }, // 귀에 고르게 들리도록 곡선으로 준다.
     setMeta(title, album, art) {
-      session.metadata = new MediaMetadata({ title, artist: album, artwork: art ? [{ src: art, sizes: '512x512', type: 'image/jpeg' }] : [] });
+      meta = { title, album, art };
+      applyMeta();
       document.title = `${title} - DIV AUDIO APP`;
     },
     onMedia: f => { mediaCb = f; },

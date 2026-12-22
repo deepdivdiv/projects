@@ -1,0 +1,469 @@
+@charset "UTF-8";
+@use '../utils' as set;
+
+// 마이페이지 — 나의 학습(대시보드)
+//
+// 헤더·골격(LNB·현재 위치·제목), 탭(.sec_tabmenu > .tab-l.ud), 소제목(.bd_tit), 라벨·진행률·버튼·폼,
+// 빈 화면(.emptyBox), 레이어팝업(.layerPop), 모달·토스트(common.js)는 전부 공통 규칙이다.
+// 여기에는 이 화면에만 있는 배치를 둔다. 화면 순서는 학습자가 묻는 순서를 따른다.
+//   1) .now_area   보던 강의 | 마감 전에 할 일
+//   2) .tool_area  바로 처리 — 이수내역·수료증·캘린더·문의
+//   3) .cs_area    수강 현황 — 마감 | 과정 | 수료조건 | 버튼
+//   4) .duty_area  올해 의무교육
+//   5) .cal_area   학습 일정 — 달력 | 그 달(그날) 일정
+//   6) #certLayer  수료증 미리보기·인쇄
+// 본문 반응형은 뷰포트가 아니라 본문 폭(container query) 기준이다 — LNB 가 옆에 있을 때와 없을 때 폭이 다르다.
+
+// 포커스 표시 — 색 바탕 위에서도 보이도록 바깥에 띄운다.
+@mixin focus-ring($color: set.$mCol-60) {
+    &:focus-visible { outline: .2rem solid $color; outline-offset: .2rem; }
+}
+// 막대 위 기준선 — 수료(합격) 기준 위치(--std)
+@mixin std-line($color) {
+    position: relative;
+    &::after {
+        content: "";
+        position: absolute; left: var(--std); top: -.3rem; bottom: -.3rem;
+        width: .2rem; background: $color;
+    }
+}
+
+
+/* 본문 공통 */
+.sub_mypage > section > .sec_cont:has(> .my_dash) {
+    min-width: 0;
+    .sec_tit p {
+        margin-top: .8rem;
+        font-size: set.$ft-bd-l; color: set.$gray-80;
+        strong { font-weight: set.$fw-b; color: set.$mCol-60; }
+    }
+}
+.my_dash {
+    container-type: inline-size;
+    container-name: myDash;
+    display: flex; flex-direction: column; gap: 7.2rem;
+    .bd_tit { padding-bottom: 1.6rem; flex-wrap: wrap; gap: 1.2rem 2rem; }
+    [class^="lb-"] { width: fit-content; flex-shrink: 0; font-weight: set.$fw-b; }
+    // 색을 지정하지 않은 라벨은 기본 글자색(gray-40)이 옅어 읽기 어렵다.
+    [class^="lb-"]:not(.po, .su, .de, .ne) { color: set.$gray-80; }
+    progress { display: block; }
+
+
+    /* 1) 보던 강의 | 마감 전에 할 일 */
+    .now_area {
+        display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 2rem;
+        > div { border-radius: 1.2rem; }
+        > div[hidden] { display: none; }
+    }
+    .now_learn {
+        display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+        background: set.$mCol-90; color: set.$gray-0; overflow: hidden;
+        // 사진은 카드 왼쪽 면을 가득 채운다. 면 전체가 이어보기 버튼이다.
+        .thumb {
+            position: relative; display: block; width: 100%; min-height: 32rem; overflow: hidden;
+            background: set.$mCol-80;
+            img {
+                position: absolute; inset: 0; width: 100%; height: 100%;
+                object-fit: cover; transition: scale set.$aniSet;
+                &[hidden] { display: none; }
+            }
+            b {
+                position: absolute; left: 2.4rem; top: 2.4rem;
+                font-family: set.$ft-point; font-size: set.$ft-hd-l; font-weight: 700; color: set.$mCol-40;
+            }
+            &::after {
+                content: "";
+                position: absolute; inset: 0; margin: auto;
+                width: 6.4rem; height: 6.4rem; border-radius: 100rem;
+                background: set.$gray-0 set.icon(ico-play, set.$mCol-60) no-repeat 56% center / 2rem;
+                transition: scale set.$aniSet;
+            }
+            &:hover { img { scale: 1.05; } &::after { scale: 1.1; } }
+            &:focus-visible { outline: .3rem solid set.$pCol-40; outline-offset: -.3rem; }
+        }
+        .info { display: flex; flex-direction: column; padding: 2.8rem 3.2rem 3.2rem; min-width: 0; }
+        .now_tit {
+            display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; min-height: 3.2rem;
+            p { font-size: set.$ft-bd-m; font-weight: set.$fw-b; }
+            p span { margin-left: .8rem; font-weight: set.$fw-m; color: set.$mCol-20; }
+        }
+        .now_nav {
+            display: flex; align-items: center; gap: .4rem; flex-shrink: 0;
+            font-size: set.$ft-bd-s; color: set.$mCol-20; font-variant-numeric: tabular-nums;
+            &[hidden] { display: none; }
+            button {
+                width: 3.2rem; aspect-ratio: 1/1; border-radius: 100rem;
+                background: no-repeat center center / auto 1.2rem;
+                transition: background-color set.$aniSet;
+                &.prev { background-image: set.icon(che-left, set.$gray-0); }
+                &.next { background-image: set.icon(che-right, set.$gray-0); }
+                &:hover { background-color: set.$mCol-70; }
+                @include focus-ring(set.$pCol-40);
+            }
+        }
+        h3 {
+            margin-top: 1.6rem;
+            font-family: set.$ft-point; font-size: set.$ft-tt-l; font-weight: 600;
+            line-height: 1.3; letter-spacing: -.06rem; word-break: keep-all;
+        }
+        .lesson { margin-top: .8rem; font-size: set.$ft-bd-m; color: set.$mCol-20; word-break: keep-all; }
+        .pg-s {
+            margin-top: auto; padding-top: 2.4rem;
+            dl { gap: 1.2rem; align-items: flex-end; }
+            dt, dd { color: set.$gray-0; }
+            dt { font-weight: set.$fw-m; word-break: keep-all; }
+            dd { font-family: set.$ft-point; font-size: set.$ft-tt-m; font-weight: 700; line-height: 1; }
+            .bar { @include std-line(set.$gray-0); }
+            progress {
+                padding: 0; height: .8rem; background: set.$mCol-70;
+                &::-webkit-progress-bar { background: set.$mCol-70; }
+                &::-webkit-progress-value { background: set.$pCol-50; }
+                &::-moz-progress-bar { background: set.$pCol-50; }
+            }
+        }
+        .now_btn {
+            display: flex; gap: .8rem; margin-top: 2.4rem;
+            [class^="bt-"] { @include focus-ring(set.$pCol-40); }
+            .bt-a-l {
+                padding-inline: 2.8rem; font-weight: set.$fw-b;
+                background: set.$gray-0; color: set.$mCol-90;
+                i { background-image: set.icon(arr-right, set.$mCol-90); }
+                &:hover { background: set.$mCol-10; }
+            }
+            .bt-c-l { background: none; border-color: set.$mCol-50; color: set.$gray-0; &:hover { background: set.$mCol-80; } }
+        }
+    }
+    .now_todo {
+        display: flex; flex-direction: column;
+        padding: 2.8rem 2.8rem 1.6rem; background: set.$mCol-5;
+        .now_tit {
+            font-size: set.$ft-bd-l; font-weight: set.$fw-b; color: set.$gray-100; line-height: 3.2rem;
+            b { margin-left: .6rem; font-weight: 700; color: set.$mCol-60; }
+        }
+        ul { flex-grow: 1; display: flex; flex-direction: column; margin-top: .8rem; }
+        li { flex: 1 1 0; max-height: 9.6rem; display: flex; }
+        li:not(:last-child) { border-bottom: .1rem solid set.$mCol-20; }
+        button {
+            display: flex; align-items: center; gap: 1.4rem;
+            width: 100%; padding: 1.4rem 2.8rem 1.4rem 0; text-align: left;
+            background: set.icon(arr-right, set.$mCol-60) no-repeat right .4rem center / 1.4rem;
+            transition: background-position set.$aniSet;
+            em { min-width: 5.2rem; }
+            span { min-width: 0; font-size: set.$ft-bd-s; color: set.$gray-80; line-height: 1.5; word-break: keep-all; }
+            strong { display: block; font-size: set.$ft-bd-m; font-weight: set.$fw-b; color: set.$gray-100; }
+            &:hover { background-position: right 0 center; strong { color: set.$mCol-60; } }
+            @include focus-ring;
+        }
+        .todo_none { margin-top: 2rem; font-size: set.$ft-bd-m; color: set.$gray-80; }
+    }
+
+
+    /* 2) 바로 처리 */
+    .tool_area {
+        margin-top: -5.2rem; // 위 묶음과 한 덩어리로 보이게 사이를 2rem 으로 좁힌다
+        ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: .1rem solid set.$gray-20; border-radius: 1.2rem; }
+        li { position: relative; }
+        li:not(:first-child)::before {
+            content: "";
+            position: absolute; left: 0; top: 2.4rem; bottom: 2.4rem; width: .1rem; background: set.$gray-20;
+        }
+        button, a {
+            display: flex; align-items: center; gap: 1.4rem;
+            width: 100%; height: 100%; padding: 2rem 2.4rem; text-align: left; border-radius: 1.2rem;
+            i { flex-shrink: 0; width: 2.4rem; aspect-ratio: 1/1; background: no-repeat center center / contain; }
+            @each $name in (ico-down, ico-file, ico-calendar, ico-send) {
+                i.#{$name} { background-image: set.icon($name, set.$mCol-60); }
+            }
+            span { min-width: 0; font-size: set.$ft-bd-s; color: set.$gray-70; line-height: 1.5; word-break: keep-all; }
+            strong { display: block; font-size: set.$ft-bd-m; font-weight: set.$fw-b; color: set.$gray-100; transition: color set.$aniSet; }
+            &:hover strong { color: set.$mCol-60; }
+            @include focus-ring;
+        }
+    }
+
+
+    /* 3) 수강 현황 */
+    .cs_util {
+        display: flex; gap: .8rem;
+        select { flex: 0 0 12.6rem; }
+        input { width: 20rem; }
+    }
+    .cs_area .sec_tabmenu {
+        margin: 0;
+        border-bottom: .1rem solid set.$gray-100;
+        b { margin-left: .4rem; font-weight: 700; }
+    }
+    .cs_item {
+        display: grid; grid-template-columns: 8.4rem minmax(0, 1fr) minmax(0, 40rem) 17rem; gap: 2.8rem; align-items: center;
+        padding: 2.6rem 0; border-bottom: .1rem solid set.$gray-20;
+        &[hidden] { display: none; }
+        &.pin .tit::before {
+            content: "고정"; display: inline-block; margin-right: .8rem; translate: 0 -.1rem;
+            font-size: set.$ft-bd-s; color: set.$pCol-80;
+        }
+        // 일정에서 찾아온 줄을 잠깐 밝힌다.
+        &.find { animation: csFind 2s ease-out; }
+    }
+    .cs_due {
+        font-size: set.$ft-bd-s; color: set.$gray-70; white-space: nowrap;
+        strong {
+            display: block; margin-bottom: .2rem;
+            font-family: set.$ft-point; font-size: set.$ft-tt-m; font-weight: 700; line-height: 1.3; letter-spacing: -.04rem;
+            color: set.$gray-100;
+            &.de { color: set.$sst-dCol-60; }
+        }
+    }
+    .cs_item:is([data-state="done"], [data-state="fail"]) .cs_due strong { font-size: set.$ft-tt-s; }
+    .cs_item[data-state="done"] .cs_due strong { color: set.$mCol-60; }
+    .cs_item[data-state="fail"] .cs_due strong { color: set.$gray-70; }
+    .cs_info {
+        .cs_lab { display: flex; flex-wrap: wrap; gap: .4rem; }
+        .tit { margin-top: .8rem; font-size: set.$ft-tt-s; font-weight: set.$fw-b; color: set.$gray-100; line-height: 1.4; word-break: keep-all; }
+        .cs_date { margin-top: .2rem; font-size: set.$ft-bd-s; color: set.$gray-70; word-break: keep-all; }
+    }
+    // 수료조건 [진도 | 시험 | 설문] — 채운 칸은 체크, 지금 할 칸은 파랑, 아직인 칸은 회색
+    .cs_step {
+        display: grid; grid-template-columns: 1.5fr 1.2fr 1fr; gap: .8rem;
+        li { min-width: 0; font-size: set.$ft-bd-s; color: set.$gray-70; }
+        p { display: flex; align-items: center; gap: .6rem; margin-bottom: .8rem; white-space: nowrap; b { font-weight: set.$fw-b; } }
+        span { display: block; margin-top: .6rem; font-size: set.$ft-bd-xs; white-space: nowrap; }
+        .pg-xs[style] { @include std-line(set.$gray-100); }
+        progress {
+            padding: 0; background: set.$gray-20;
+            &::-webkit-progress-bar { background: set.$gray-20; }
+        }
+        .ok p {
+            color: set.$gray-100;
+            &::before { content: ""; width: 1.6rem; aspect-ratio: 1/1; background: set.icon(ico-comple, set.$mCol-60) no-repeat center center / contain; }
+        }
+        .now p { color: set.$gray-100; b { color: set.$mCol-60; } }
+    }
+    .cs_place {
+        display: flex; flex-direction: column; gap: .6rem;
+        font-size: set.$ft-bd-m; color: set.$gray-100;
+        li { padding-left: 2.6rem; background: no-repeat left center / 1.6rem; word-break: keep-all; }
+        .time { background-image: set.icon(ico-clock, set.$gray-70); }
+        .place { background-image: set.icon(ico-here, set.$gray-70); }
+    }
+    .cs_btn {
+        position: relative;
+        display: flex; align-items: center; gap: .8rem;
+        > [data-act] { flex-grow: 1; }
+    }
+    .cs_more {
+        flex-shrink: 0; width: 4rem; aspect-ratio: 1/1; border-radius: .2rem;
+        // 세로 점 세 개
+        background: radial-gradient(circle, set.$gray-80 .2rem, transparent .22rem) center / 100% .7rem no-repeat,
+            radial-gradient(circle, set.$gray-80 .2rem, transparent .22rem) center calc(50% - .7rem) / 100% .7rem no-repeat,
+            radial-gradient(circle, set.$gray-80 .2rem, transparent .22rem) center calc(50% + .7rem) / 100% .7rem no-repeat;
+        &:hover, &[aria-expanded="true"] { background-color: set.$gray-10; }
+        @include focus-ring;
+    }
+    .cs_menu {
+        position: absolute; right: 0; top: calc(100% + .6rem); z-index: 5;
+        min-width: 18rem; padding: .8rem;
+        border: .1rem solid set.$gray-20; border-radius: .8rem; background: set.$gray-0;
+        box-shadow: 0 1.2rem 2.4rem -1.2rem rgba(set.$mCol-100, .3);
+        button {
+            display: block; width: 100%; padding: 1rem 1.2rem; border-radius: .4rem; text-align: left;
+            font-size: set.$ft-bd-m; color: set.$gray-100;
+            &:hover, &:focus-visible { background: set.$mCol-5; color: set.$mCol-60; }
+            &[data-act="cancel"] { color: set.$sst-dCol-70; &:hover, &:focus-visible { background: set.$sst-dCol-5; } }
+        }
+    }
+    .cs_all { margin: 2.4rem auto 0; min-width: 18rem; &:not([hidden]) { display: flex; } }
+    .cs_area .emptyBox {
+        margin-top: 2.4rem; min-height: 20rem;
+        p { font-size: set.$ft-tt-m; }
+        .cs_reset { margin-top: 1.6rem; }
+    }
+    .emptyBox[hidden], .cs_all[hidden] { display: none; }
+
+
+    /* 4) 올해 의무교육 */
+    .duty_area .bd_tit { border-bottom: .1rem solid set.$gray-100; }
+    .duty_sum {
+        padding: 2.4rem 0;
+        dl dt { font-size: set.$ft-bd-m; }
+        dl dd { font-size: set.$ft-bd-m; font-weight: 700; color: set.$mCol-60; }
+        progress { background: set.$gray-20; &::-webkit-progress-bar { background: set.$gray-20; } }
+    }
+    .duty_list {
+        display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+        li {
+            display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 2rem;
+            padding: .4rem 2rem .4rem 2rem;
+            &:first-child { padding-left: 0; }
+            &:last-child { padding-right: 0; }
+            &:not(:first-child) { border-left: .1rem solid set.$gray-20; }
+        }
+        p {
+            font-size: set.$ft-bd-m; font-weight: set.$fw-b; color: set.$gray-100; line-height: 1.5; word-break: keep-all;
+            span { display: block; margin-top: .4rem; font-size: set.$ft-bd-s; font-weight: set.$fw-m; color: set.$gray-70; }
+        }
+        .done span { padding-left: 2rem; background: set.icon(ico-comple, set.$mCol-60) no-repeat left center / 1.4rem; }
+    }
+
+
+    /* 5) 학습 일정 */
+    .cal_nav {
+        display: flex; align-items: center; gap: .4rem;
+        p { margin: 0; min-width: 11rem; text-align: center; font-size: set.$ft-bd-l; font-weight: set.$fw-b; color: set.$gray-100; line-height: 1.4; }
+        button:not([class^="bt-"]) {
+            width: 3.2rem; aspect-ratio: 1/1; border-radius: 100rem;
+            background: no-repeat center center / auto 1.4rem;
+            &:hover { background-color: set.$gray-10; }
+            &.cal_prev { background-image: set.icon(che-left, set.$gray-90); }
+            &.cal_next { background-image: set.icon(che-right, set.$gray-90); }
+            @include focus-ring;
+        }
+    }
+    .cal_cont {
+        display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 4rem;
+        padding-top: 1.6rem; border-top: .1rem solid set.$gray-100;
+    }
+    .cal_tb {
+        width: 100%; table-layout: fixed; align-self: start;
+        th { padding: 1rem 0; font-size: set.$ft-bd-s; color: set.$gray-70; text-align: center; }
+        td { padding: .2rem 0; text-align: center; }
+        th:first-child { color: set.$sst-dCol-70; }
+        button {
+            position: relative; width: 4.8rem; max-width: 100%; aspect-ratio: 1/1; border-radius: 100rem;
+            font-size: set.$ft-bd-m; color: set.$gray-100; font-variant-numeric: tabular-nums;
+            transition: background set.$aniSet;
+            &:hover { background: set.$gray-10; }
+            // 오늘
+            &[aria-current="date"] { font-weight: 700; box-shadow: 0 0 0 .1rem set.$mCol-60 inset; }
+            // 일정이 있는 날
+            &.has { font-weight: 700; background: set.$mCol-10; color: set.$mCol-70; &:hover { background: set.$mCol-20; } }
+            @include focus-ring;
+        }
+        td:first-child button:not(.has) { color: set.$sst-dCol-70; }
+        button[aria-pressed="true"] { background: set.$mCol-60 !important; color: set.$gray-0 !important; }
+    }
+    .cal_plan {
+        padding: 2.8rem; background: set.$gray-5; border-radius: 1.2rem;
+        > p { font-size: set.$ft-bd-l; font-weight: set.$fw-b; color: set.$gray-100; }
+    }
+    .cal_list {
+        margin-top: 1.2rem;
+        li:not(:last-child) { border-bottom: .1rem solid set.$gray-20; }
+        button {
+            display: flex; gap: 1.6rem; width: 100%; padding: 1.6rem 0; text-align: left;
+            &:hover p { color: set.$mCol-60; }
+            @include focus-ring;
+        }
+        time { flex-shrink: 0; width: 8rem; font-size: set.$ft-bd-m; font-weight: set.$fw-b; color: set.$mCol-60; }
+        p {
+            min-width: 0; font-size: set.$ft-bd-m; font-weight: set.$fw-b; color: set.$gray-100; word-break: keep-all;
+            span { display: block; margin-top: .2rem; font-size: set.$ft-bd-s; font-weight: set.$fw-m; color: set.$gray-70; }
+        }
+        .none_item { padding: 1.6rem 0; font-size: set.$ft-bd-m; color: set.$gray-70; }
+    }
+
+
+    @container myDash (max-width: 1080px) {
+        .now_area { grid-template-columns: minmax(0, 1fr); }
+        // 할 일은 세 칸으로 눕혀 높이를 줄인다.
+        .now_todo {
+            padding-bottom: 2.8rem;
+            ul { flex-direction: row; gap: 2.4rem; }
+            li { max-height: none; border-bottom: none !important; border-top: .1rem solid set.$mCol-20; }
+            button { padding-bottom: 0; }
+        }
+        .tool_area ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .tool_area li:nth-child(3)::before { display: none; }
+        .tool_area li:nth-child(n + 3) { border-top: .1rem solid set.$gray-20; }
+        .cs_item { grid-template-columns: 8rem minmax(0, 1fr) minmax(0, 34rem) 16rem; gap: 2rem; }
+    }
+    // 수료조건을 과정명 아래로 내린다.
+    @container myDash (max-width: 900px) {
+        .cs_item { grid-template-columns: 8rem minmax(0, 1fr) 16rem; gap: 1.6rem 2rem; }
+        .cs_step, .cs_place { grid-area: 2 / 2 / 3 / 4; }
+        .cs_btn { grid-area: 1 / 3 / 2 / 4; }
+        .duty_list li { padding-inline: 1.4rem; }
+        .cal_cont { gap: 2.4rem; }
+        .cal_plan { padding: 2rem; }
+        .cal_tb button { width: 4.4rem; }
+    }
+    @container myDash (max-width: 740px) {
+        .now_todo {
+            padding-bottom: 1.6rem;
+            ul { flex-direction: column; gap: 0; }
+            button { padding-bottom: 1.4rem; }
+        }
+        .duty_list {
+            grid-template-columns: minmax(0, 1fr); border-top: .1rem solid set.$gray-20;
+            li {
+                flex-direction: row; align-items: center; gap: 1.6rem; padding: 1.4rem 0 !important;
+                border-left: none !important; border-bottom: .1rem solid set.$gray-20;
+            }
+        }
+        .cal_cont { grid-template-columns: minmax(0, 1fr); }
+    }
+    @container myDash (max-width: 560px) {
+        .now_learn {
+            grid-template-columns: minmax(0, 1fr);
+            .thumb { min-height: 0; aspect-ratio: 16/9; }
+            .info { padding: 2rem 2rem 2.4rem; }
+            .now_btn .bt-a-l { flex-grow: 1; }
+        }
+        .now_todo { padding: 2rem 2rem 1rem; }
+        .tool_area {
+            button, a { flex-direction: column; align-items: flex-start; gap: 1rem; padding: 1.8rem; }
+        }
+        .bd_tit:has(.cs_util) { flex-direction: column; align-items: stretch; }
+        .cs_util {
+            flex-wrap: wrap; width: 100%;
+            select { flex: 1 1 0; }
+            input { flex: 1 0 100%; width: 100%; }
+        }
+        .cs_item { grid-template-columns: 7.2rem minmax(0, 1fr); gap: 1.6rem 1.2rem; align-items: start; }
+        .cs_step, .cs_place { grid-area: 2 / 1 / 3 / 3; }
+        .cs_btn { grid-area: 3 / 1 / 4 / 3; }
+        .cal_list button { gap: 1.2rem; }
+    }
+}
+@keyframes csFind { 0%, 40% { background-color: set.$mCol-10; } }
+@media (prefers-reduced-motion: reduce) {
+    .my_dash * { transition: none !important; }
+}
+
+
+/* 6) 수료증 */
+#certLayer {
+    .cert_list { display: flex; flex-direction: column; gap: 2rem; margin-top: 2rem; }
+    .cert {
+        padding: 4rem 3rem; text-align: center;
+        border: .6rem double set.$mCol-60;
+        color: set.$gray-100;
+        .cert_no { text-align: left; font-size: set.$ft-bd-s; color: set.$gray-70; }
+        h3 { margin: 1.6rem 0 2.4rem; font-family: set.$ft-point; font-size: set.$ft-hd-m; font-weight: 700; letter-spacing: 1.2rem; text-indent: 1.2rem; }
+        dl {
+            display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: .8rem 1.6rem;
+            width: fit-content; margin: 0 auto; text-align: left; font-size: set.$ft-bd-l;
+        }
+        dt { color: set.$gray-70; }
+        dd { font-weight: set.$fw-b; word-break: keep-all; }
+        .cert_txt { margin: 2.4rem 0; font-size: set.$ft-bd-l; line-height: 1.7; word-break: keep-all; }
+        time { font-size: set.$ft-bd-l; }
+        > strong { display: block; margin-top: 1.6rem; font-family: set.$ft-point; font-size: set.$ft-tt-m; font-weight: 700; word-break: keep-all; }
+    }
+    @include set.res-mo-tab {
+        .layerItem { padding: 4.5rem 2rem 2rem; }
+        .cert { padding: 3rem 1.6rem; }
+    }
+}
+// 인쇄 — 수료증을 열어 둔 상태면 증서만 찍는다.
+@media print {
+    body:has(#certLayer.open) {
+        > *:not(#certLayer) { display: none !important; }
+        #certLayer {
+            position: static; height: auto; background: none;
+            .layerItem { position: static; transform: none; max-width: none; max-height: none; width: 100%; padding: 0; box-shadow: none; overflow: visible; }
+            .layerItem > *:not(.cert_list) { display: none; }
+            .cert_list { display: block; margin: 0; }
+            .cert:not(:last-child) { break-after: page; }
+        }
+    }
+}

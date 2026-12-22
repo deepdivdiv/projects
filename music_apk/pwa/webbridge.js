@@ -8,7 +8,7 @@
   const hasDom = typeof document !== 'undefined';
 
   const VERSION = '1.8 (웹)';
-  const ROOT_NAME = '내 음악';
+  const ROOT_NAME = '내 트랙';
   const AUDIO_EXT = ['mp3', 'm4a', 'm4b', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus', 'aif', 'aiff', 'caf', 'weba', 'mka', 'amr'];
   const BAD_EXT = ['wma', 'ape', 'mid', 'midi', 'ra', 'dsf', 'dff', 'wv', 'tta', 'ac3', 'dts'];
   const IMG_EXT = ['jpg', 'jpeg', 'png', 'webp'];
@@ -521,7 +521,7 @@
     const walk = async (node, path) => {
       for (const f of node.files) {
         if (!AUDIO_EXT.includes(ext(f.name)) || f.encrypted) continue;
-        progress(`음악 정보를 읽는 중… ${++k}/${total}`);
+        progress(`트랙 정보를 읽는 중… ${++k}/${total}`);
         await ensureMeta(path + '/' + f.name, f, path, added).catch(() => {});
       }
       for (const [name, d] of node.dirs) await walk(d, path + '/' + name);
@@ -546,7 +546,7 @@
     }
     const loose = files.filter(f => AUDIO_EXT.includes(ext(f.name)) || IMG_EXT.includes(ext(f.name)));
     if (loose.some(f => AUDIO_EXT.includes(ext(f.name)))) {
-      const c = { id: newId(), name: '가져온 음악 ' + stamp(), kind: 'files', files: [], added: Date.now() };
+      const c = { id: newId(), name: '가져온 트랙 ' + stamp(), kind: 'files', files: [], added: Date.now() };
       const used = new Set(), blobs = [];
       loose.forEach((f, i) => {
         let name = f.name.replace(/\//g, '_');
@@ -555,7 +555,7 @@
         c.files.push({ name, size: f.size });
         blobs.push([`c:${c.id}/${name}`, f]);
       });
-      progress('음악 저장하는 중…');
+      progress('트랙 저장하는 중…');
       await addConn(c, blobs);
     }
   }
@@ -655,7 +655,7 @@
 
   // ---------------------------------------------------------------- 재생
   let audio = null, q = [], qi = 0, playing = false, wantPlay = false, loading = false, speed = 1, queueFolder = null, loadToken = 0;
-  let pendingSeek = null, currentUrl = null, lastEmit = 0, sleepAt = 0, sleepEnd = false, sleepTimer = 0;
+  let pendingSeek = null, currentUrl = null, lastEmit = 0, sleepAt = 0, sleepEnd = false, sleepTimer = 0, repeat = 'off';
   let stateCb = () => {}, errCb = () => {}, busyCb = () => {};
   const SILENT = (() => {
     const n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = (o, s) => { for (let i = 0; i < 4; i++) b[o + i] = s.charCodeAt(i); };
@@ -691,7 +691,10 @@
       if (!isTrackSrc()) return;
       emit();
       if (sleepEnd) { sleepEnd = false; playing = false; emit(); return; }
+      if (repeat === 'single') { playing = false; emit(); return; }
+      if (repeat === 'one') { audio.currentTime = 0; doPlay(); return; }
       if (qi < q.length - 1) load(qi + 1, 0, true);
+      else if (repeat === 'all') load(0, 0, true);
       else { playing = false; emit(); }
     });
     audio.addEventListener('error', () => { if (isTrackSrc()) { playing = false; errCb(); emit(); } });
@@ -722,7 +725,7 @@
     const t = q[qi];
     if (!t || !queueFolder) return;
     const r = readResume(), pos = positionMs(), dur = durationMs(), done = dur > 0 && pos >= dur - 3000;
-    if (done) delete r.p[t.uri]; else if (pos > 0) r.p[t.uri] = Math.round(pos);
+    if (done) { delete r.p[t.uri]; (r.d || (r.d = {}))[t.uri] = 1; } else if (pos > 0) r.p[t.uri] = Math.round(pos);
     r.f[queueFolder] = done && q[qi + 1] ? q[qi + 1].uri : t.uri;
     r.last = queueFolder;
     try { localStorage.setItem(RESUME_KEY, JSON.stringify(r)); } catch (e) { /* 저장 공간 부족 */ }
@@ -772,13 +775,30 @@
     if (queueFolder.startsWith('c:')) { const c = connOf(queueFolder); return c ? c.name : queueFolder.slice(queueFolder.lastIndexOf('/') + 1); }
     return queueFolder.replace(/^lib:[^:]*:?/, '');
   }
+  // 앨범아트 숨기기: 아주 작게 줄였다가 늘려서 흐리게 한다. (Safari는 캔버스 filter를 지원하지 않는다)
+  let hideArt = false;
+  async function blurred(url) {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    let from = img;
+    for (const n of [128, 48, 128, 512]) {
+      const c = document.createElement('canvas'), g = c.getContext('2d');
+      c.width = c.height = n;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(from, 0, 0, n, n);
+      from = c;
+    }
+    return from.toDataURL('image/jpeg', 0.85);
+  }
   function sessionMeta(t) {
     if (!session || typeof MediaMetadata === 'undefined') return;
     const base = { title: t.title, artist: folderTitle(), album: 'DIV AUDIO APP' };
     session.metadata = new MediaMetadata(base);
-    getThumb(t.uri, 512).then(url => {
-      if (url && q[qi] === t) session.metadata = new MediaMetadata({ ...base, artwork: [{ src: url, sizes: '512x512', type: 'image/jpeg' }] });
-    });
+    const hide = hideArt;
+    getThumb(t.uri, 512).then(url => url && hide ? blurred(url) : url).then(url => {
+      if (url && q[qi] === t && hide === hideArt) session.metadata = new MediaMetadata({ ...base, artwork: [{ src: url, sizes: '512x512', type: 'image/jpeg' }] });
+    }).catch(() => { /* 그림 없이 둔다 */ });
   }
   function sessionPosition() {
     if (!session || !session.setPositionState) return;
@@ -863,7 +883,7 @@
       alert('클립보드에 복사했습니다.');
     },
     shareFile: async (name, mime, payload) => shareOrSave(name, payload.data ? fromBase64(payload.data, mime) : new Blob([payload.text || ''], { type: mime })),
-    saveImage: async (name, data) => shareOrSave(name, fromBase64(data, 'image/jpeg')),
+    saveImage: async (name, data) => shareOrSave(name, fromBase64(data, /\.gif$/i.test(name) ? 'image/gif' : 'image/jpeg')),
     pickText: async () => {
       const [f] = await pickFiles('.txt,.json,text/plain,application/json', false);
       return f ? { name: f.name, text: await f.text() } : { cancelled: true };
@@ -877,7 +897,25 @@
     getResume: async (folder, uris) => {
       const r = readResume(), positions = {};
       for (const u of uris) if (r.p[u]) positions[u] = r.p[u];
-      return { uri: r.f[folder], positions, lastFolder: r.last };
+      return { uri: r.f[folder], positions, done: uris.filter(u => r.d && r.d[u]), lastFolder: r.last };
+    },
+    // 폴더의 청취 기록 초기화. 북마크는 그대로 둔다.
+    resetResume: async (folder, uris) => {
+      const r = readResume();
+      for (const u of uris) { delete r.p[u]; if (r.d) delete r.d[u]; }
+      delete r.f[folder];
+      localStorage.setItem(RESUME_KEY, JSON.stringify(r));
+    },
+    // 전체 내보내기와 들여오기. 들여올 때 이 기기에 이미 있는 위치는 그대로 둔다.
+    exportResume: async () => { const r = readResume(); return { p: r.p, d: Object.keys(r.d || {}), f: r.f, last: r.last }; },
+    importResume: async data => {
+      const r = readResume(); r.d = r.d || {}; let added = 0;
+      for (const [u, v] of Object.entries(data.p || {})) if (v > 0 && !r.p[u]) { r.p[u] = v; added++; }
+      for (const u of data.d || []) r.d[u] = true;
+      for (const [k, v] of Object.entries(data.f || {})) if (!r.f[k]) r.f[k] = v;
+      if (data.last && !r.last) r.last = data.last;
+      localStorage.setItem(RESUME_KEY, JSON.stringify(r));
+      return { added };
     },
     setSleep: async (delay, endOfTrack) => {
       clearTimeout(sleepTimer);
@@ -886,6 +924,7 @@
       if (delay) sleepTimer = setTimeout(() => { sleepAt = 0; if (audio) audio.pause(); playing = false; emit(); }, delay);
       emit();
     },
+    setRepeat: async mode => { repeat = mode; },
     play: async () => {
       wantPlay = true;
       if (loading) return;
@@ -909,6 +948,11 @@
       emit();
     },
     setEq: async (enabled, gains) => setEq(enabled, gains),
+    setHideArt: async hide => {
+      if (hide === hideArt) return;
+      hideArt = hide;
+      if (q[qi]) sessionMeta(q[qi]);
+    },
     setTheme: async (dark, color) => {
       if (!hasDom) return;
       let m = document.querySelector('meta[name="theme-color"]');
@@ -974,7 +1018,7 @@
     note.textContent = [
       '보관 상태: ' + (persisted ? '영구 보관 (저장 공간이 부족해도 iOS가 지우지 않음)' : persisted === false ? '일반 보관 (저장 공간이 부족하면 iOS가 지울 수 있음)' : '확인 중'),
       '마지막 백업: ' + when + (n ? ` · 백업 안 된 북마크 ${n}개` : ''),
-      "홈 화면에서 앱 아이콘을 삭제하면 가져온 음악과 북마크가 함께 지워집니다. 백업 파일은 '파일' 앱이나 iCloud Drive에 저장해 두세요.",
+      "홈 화면에서 앱 아이콘을 삭제하면 가져온 트랙과 북마크가 함께 지워집니다. 백업 파일은 '파일' 앱이나 iCloud Drive에 저장해 두세요.",
     ].join('\n');
   }
   function banner(id, html, buttons) {
@@ -1015,7 +1059,7 @@
     document.addEventListener('DOMContentLoaded', () => {
       askPersist();
       if (ios && !standalone) {
-        banner('webInstall', '<b>앱으로 설치하세요</b><br>아래 <b>공유 버튼(□↑)</b> → <b>\'홈 화면에 추가\'</b>를 누르면 앱처럼 쓸 수 있습니다.<br><span style="color:#aaa">Safari에서 가져온 음악과 북마크는 설치한 앱에 보이지 않으니, 설치 후 앱에서 가져와 주세요.</span>', [['닫기', false, () => {}]]);
+        banner('webInstall', '<b>앱으로 설치하세요</b><br>아래 <b>공유 버튼(□↑)</b> → <b>\'홈 화면에 추가\'</b>를 누르면 앱처럼 쓸 수 있습니다.<br><span style="color:#aaa">Safari에서 가져온 트랙과 북마크는 설치한 앱에 보이지 않으니, 설치 후 앱에서 가져와 주세요.</span>', [['닫기', false, () => {}]]);
         return;
       }
       setTimeout(remind, 4000);

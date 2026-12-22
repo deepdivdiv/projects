@@ -51,9 +51,13 @@ final class PlayerEngine {
     private var eqGains: [Float] = []
     private var sleepDeadline: Date?
     private(set) var sleepAtEnd = false
+    /// off(순서대로), all(전체 반복), one(한 곡 반복), single(한 곡만 재생)
+    var repeatMode = "off"
     private var ticker: Timer?
     private var sleepTimer: Timer?
     private var artworkUri: String?
+    /// 앨범아트 숨기기. 앱 화면보다 먼저 쓰일 수 있어 저장해 둔다.
+    private var hideArt = UserDefaults.standard.bool(forKey: "hideArt")
 
     private init() {
         engine.attach(node)
@@ -266,11 +270,11 @@ final class PlayerEngine {
     }
 
     private func trackEnded() {
-        if sleepAtEnd {
-            // 이 곡까지만 듣기: 곡 끝에서 멈춘다.
+        if sleepAtEnd || repeatMode == "single" {
+            // 이 곡까지만 듣기 / 한 곡만 재생: 곡 끝에서 멈춘다.
             playWhenReady = false
             ended = true
-            setSleep(delayMs: 0, endOfTrack: false)
+            if sleepAtEnd { setSleep(delayMs: 0, endOfTrack: false) }
             saveNow()
             updateTimers()
             updateNowPlaying()
@@ -278,8 +282,16 @@ final class PlayerEngine {
             return
         }
         if let uri = currentUri { resume.clear(uri) } // 다음 곡으로 넘어간 곡은 다 들은 곡이다.
-        if index + 1 < queue.count {
+        if repeatMode == "one" {
+            pausedFrame = 0
+            lastFrame = 0
+            startNode()
+            saveNow()
+            emit()
+        } else if index + 1 < queue.count {
             load(index + 1, positionMs: 0)
+        } else if repeatMode == "all" {
+            load(0, positionMs: 0)
         } else {
             ended = true
             saveNow()
@@ -489,6 +501,14 @@ final class PlayerEngine {
         }
     }
 
+    func setHideArt(_ hide: Bool) {
+        guard hide != hideArt else { return }
+        hideArt = hide
+        UserDefaults.standard.set(hide, forKey: "hideArt")
+        artworkUri = nil // 같은 트랙이어도 그림을 다시 만든다.
+        updateNowPlaying()
+    }
+
     private func updateNowPlaying() {
         guard let uri = currentUri else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -498,10 +518,11 @@ final class PlayerEngine {
         if artworkUri != uri {
             info.removeValue(forKey: MPMediaItemPropertyArtwork)
             artworkUri = uri
+            let hide = hideArt
             DispatchQueue.global(qos: .utility).async {
-                guard let image = Artwork.image(uri, maxSize: 600) else { return }
+                guard let art = Artwork.image(uri, maxSize: 600), let image = hide ? Artwork.blurred(art) : art else { return }
                 DispatchQueue.main.async {
-                    guard self.currentUri == uri else { return }
+                    guard self.currentUri == uri, self.hideArt == hide else { return }
                     var current = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
                     current[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
                     MPNowPlayingInfoCenter.default().nowPlayingInfo = current

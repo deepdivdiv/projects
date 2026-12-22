@@ -3,7 +3,9 @@ package com.snet.musicapk;
 import android.Manifest;
 import android.content.ComponentName;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.UriPermission;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -79,6 +81,9 @@ public class MusicPlayerPlugin extends Plugin {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService thumbs = Executors.newFixedThreadPool(2);
+    private final ExecutorService beats = Executors.newSingleThreadExecutor();
+    private final ExecutorService waves = Executors.newSingleThreadExecutor();
+    private volatile String waveUri; // 마지막으로 파형을 물은 트랙. 바뀌면 재던 것을 그만둔다.
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
 
@@ -107,6 +112,7 @@ public class MusicPlayerPlugin extends Plugin {
 
     @Override
     public void load() {
+        dropDriveAccess();
         SessionToken token = new SessionToken(getContext(), new ComponentName(getContext(), PlaybackService.class));
         controllerFuture = new MediaController.Builder(getContext(), token).buildAsync();
         controllerFuture.addListener(
@@ -127,10 +133,28 @@ public class MusicPlayerPlugin extends Plugin {
     protected void handleOnDestroy() {
         main.removeCallbacks(ticker);
         thumbs.shutdownNow();
+        beats.shutdownNow();
+        waveUri = null;
+        waves.shutdownNow();
         if (controllerFuture != null) {
             MediaController.releaseFuture(controllerFuture);
         }
         controller = null;
+    }
+
+    /** 2.5.5에만 있던 '드라이브' 기능이 받아 둔 파일 읽기 권한과 목록을 돌려준다. 연결한 폴더(tree)의 권한은 그대로 둔다. */
+    private void dropDriveAccess() {
+        for (UriPermission p : getContext().getContentResolver().getPersistedUriPermissions()) {
+            if (!DocumentsContract.isTreeUri(p.getUri())) {
+                int flags = (p.isReadPermission() ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0) | (p.isWritePermission() ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0);
+                try {
+                    getContext().getContentResolver().releasePersistableUriPermission(p.getUri(), flags);
+                } catch (SecurityException ignored) {
+                    // 이미 돌려준 권한이다.
+                }
+            }
+        }
+        getContext().deleteSharedPreferences("cloud");
     }
 
     private void withController(PluginCall call, Consumer<MediaController> action) {
@@ -186,6 +210,7 @@ public class MusicPlayerPlugin extends Plugin {
         result.put("granted", hasFileAccess());
         result.put("store", BuildConfig.STORE);
         result.put("version", BuildConfig.VERSION_NAME);
+        result.put("restored", MainActivity.restored);
         call.resolve(result);
     }
 
@@ -216,7 +241,8 @@ public class MusicPlayerPlugin extends Plugin {
         if (BuildConfig.STORE) {
             Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                 .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             startActivityForResult(call, picker, "folderPicked");
         } else if (hasFileAccess()) {
             resolveAccess(call);
@@ -231,14 +257,64 @@ public class MusicPlayerPlugin extends Plugin {
         }
     }
 
-    /** 앱을 다시 켜도 쓸 수 있도록 권한을 저장해 둔다. */
+    /** 앱을 다시 켜도 쓸 수 있도록 권한을 저장해 둔다. 파일 삭제·이름 바꾸기·태그 편집에 쓰기 권한도 받는다. */
     @ActivityCallback
     private void folderPicked(PluginCall call, ActivityResult result) {
         Intent data = result.getData();
         if (data != null && data.getData() != null) {
-            getContext().getContentResolver().takePersistableUriPermission(data.getData(), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            int granted = data.getFlags() & Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+            getContext().getContentResolver().takePersistableUriPermission(data.getData(), granted | Intent.FLAG_GRANT_READ_URI_PERMISSION);
         }
         resolveAccess(call);
+    }
+
+    /**
+     * 예전에 읽기 권한만 받고 연결한 폴더에 쓰기 권한을 다시 받는다.
+     * 같은 폴더를 다시 골라야 그 폴더의 파일 주소로 쓸 수 있다.
+     */
+    @PluginMethod
+    public void grantWrite(PluginCall call) {
+        String uri = call.getString("uri", "");
+        if (uri.startsWith(TreeBrowser.ZIP_PREFIX)) {
+            uri = uri.substring(TreeBrowser.ZIP_PREFIX.length());
+        }
+        Uri tree;
+        try {
+            Uri u = Uri.parse(uri);
+            tree = DocumentsContract.buildTreeDocumentUri(u.getAuthority(), DocumentsContract.getTreeDocumentId(u));
+        } catch (Exception e) {
+            call.reject("폴더를 찾지 못했습니다.");
+            return;
+        }
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+            .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+            .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        call.getData().put("tree", tree.toString());
+        startActivityForResult(call, picker, "writePicked");
+    }
+
+    @ActivityCallback
+    private void writePicked(PluginCall call, ActivityResult result) {
+        JSObject out = new JSObject();
+        Intent data = result.getData();
+        String tree = call.getString("tree", "");
+        if (data == null || data.getData() == null) {
+            out.put("granted", false);
+            call.resolve(out);
+            return;
+        }
+        Uri picked = data.getData();
+        boolean same = picked.toString().equals(tree);
+        boolean write = (data.getFlags() & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0;
+        if (same && write) {
+            getContext().getContentResolver().takePersistableUriPermission(picked,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        }
+        out.put("granted", same && write);
+        out.put("other", !same);
+        call.resolve(out);
     }
 
     @PluginMethod
@@ -246,9 +322,15 @@ public class MusicPlayerPlugin extends Plugin {
         String tree = call.getString("tree");
         if (tree != null) {
             try {
-                getContext().getContentResolver().releasePersistableUriPermission(Uri.parse(tree), Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (SecurityException ignored) {
-                // 이미 끊긴 연결이다.
+                getContext().getContentResolver().releasePersistableUriPermission(
+                    Uri.parse(tree), Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            } catch (SecurityException e) {
+                try {
+                    // 쓰기 권한 없이 연결한 예전 폴더다.
+                    getContext().getContentResolver().releasePersistableUriPermission(Uri.parse(tree), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (SecurityException ignored) {
+                    // 이미 끊긴 연결이다.
+                }
             }
         }
         resolveAccess(call);
@@ -285,10 +367,21 @@ public class MusicPlayerPlugin extends Plugin {
                 return;
             }
             try {
-                result.put("tracks", LibraryScanner.scan(getContext()));
+                JSArray tracks = LibraryScanner.scan(getContext());
+                // 스토어판은 연결한 폴더 아래 파일만 보여 준다. 폰 전체의 음원(벨소리 폴더, 다른 앱 녹음 등)이 섞이지 않게.
+                if (BuildConfig.STORE) {
+                    List<String> roots = TreeBrowser.rootPaths(getContext());
+                    JSArray kept = new JSArray();
+                    for (int i = 0; i < tracks.length(); i++) {
+                        JSONObject t = tracks.optJSONObject(i);
+                        if (t != null && TreeBrowser.under(roots, t.optString("dir"))) kept.put(t);
+                    }
+                    tracks = kept;
+                }
+                result.put("tracks", tracks);
                 call.resolve(result);
             } catch (Exception e) {
-                call.reject("음악 목록을 읽지 못했습니다.");
+                call.reject("트랙 목록을 읽지 못했습니다.");
             }
         }).start();
     }
@@ -386,17 +479,18 @@ public class MusicPlayerPlugin extends Plugin {
 
     // ---- 앨범아트 ----
 
-    private void setSource(MediaMetadataRetriever r, Uri uri) throws IOException {
+    static void setSource(Context context, MediaMetadataRetriever r, Uri uri) throws IOException {
         if (ZipLibrary.ENTRY_SCHEME.equals(uri.getScheme())) {
-            r.setDataSource(new BytesSource(ZipLibrary.readHead(getContext(), uri)));
+            r.setDataSource(new BytesSource(ZipLibrary.readHead(context, uri)));
         } else {
-            r.setDataSource(getContext(), uri);
+            r.setDataSource(context, uri);
         }
     }
 
-    private byte[] embeddedPicture(Uri uri) throws IOException {
+    /** 곡에 들어 있는 앨범아트. 위젯도 같이 쓴다. */
+    static byte[] embeddedPicture(Context context, Uri uri) throws IOException {
         try (MediaMetadataRetriever r = new MediaMetadataRetriever()) {
-            setSource(r, uri);
+            setSource(context, r, uri);
             return r.getEmbeddedPicture();
         }
     }
@@ -407,7 +501,7 @@ public class MusicPlayerPlugin extends Plugin {
         new Thread(() -> {
             JSObject result = new JSObject();
             try {
-                byte[] art = embeddedPicture(Uri.parse(uri));
+                byte[] art = embeddedPicture(getContext(), Uri.parse(uri));
                 if (art != null) {
                     result.put("dataUrl", toDataUrl(art, 800));
                 }
@@ -418,31 +512,88 @@ public class MusicPlayerPlugin extends Plugin {
         }).start();
     }
 
-    /** 리스트용 작은 앨범아트. 한 번 만든 결과는 앨범아트가 없다는 사실까지 저장해 둔다. */
+    /** 앨범아트 숨기기의 음표 물결용: 트랙의 from~to ms 구간에서 소리가 커지는 순간(비트)을 찾는다. */
+    @PluginMethod
+    public void scanBeats(PluginCall call) {
+        String uriText = call.getString("uri");
+        // getLong은 JS 정수(Integer)를 못 읽고 기본값을 준다. 그래서 optLong으로 읽는다.
+        long from = call.getData().optLong("from", 0L);
+        long to = call.getData().optLong("to", from + 30000);
+        if (uriText == null) { call.reject("uri"); return; }
+        beats.execute(() -> {
+            try {
+                Uri uri = Uri.parse(uriText);
+                if (ZipLibrary.ENTRY_SCHEME.equals(uri.getScheme())) { call.reject("zip"); return; }
+                call.resolve(BeatScanner.scan(getContext(), uri, from, to));
+            } catch (Exception e) {
+                call.reject("scan");
+            }
+        });
+    }
+
+    /** 다이얼 테마의 파형: 트랙을 points개 지점으로 나눠 잰 소리 크기(0~1). 재는 사이 다른 트랙을 물으면 levels 없이 답한다. */
+    @PluginMethod
+    public void scanWave(PluginCall call) {
+        String uriText = call.getString("uri");
+        int points = Math.max(20, Math.min(400, call.getInt("points", 150)));
+        if (uriText == null) { call.reject("uri"); return; }
+        Uri uri = Uri.parse(uriText);
+        if (ZipLibrary.ENTRY_SCHEME.equals(uri.getScheme())) { call.reject("unsupported"); return; }
+        waveUri = uriText;
+        waves.execute(() -> {
+            try {
+                double[] levels = WaveScanner.scan(getContext(), uri, points, () -> !uriText.equals(waveUri));
+                JSObject result = new JSObject();
+                if (levels != null) {
+                    JSArray list = new JSArray();
+                    for (double v : levels) list.put((Object) (Math.round(v * 100) / 100.0));
+                    result.put("levels", list);
+                }
+                call.resolve(result);
+            } catch (Exception e) {
+                call.reject("scan");
+            }
+        });
+    }
+
+    /**
+     * 리스트용 작은 앨범아트. 한 번 만든 결과는 저장해 둔다.
+     * 앨범아트가 없다는 결과는 그때의 파일 크기와 함께 저장하고, 파일 크기가 바뀌면 다시 읽는다.
+     * (태그를 고치는 중에 읽어서 '없음'으로 굳어 버리는 일을 막는다.) 읽다가 실패한 결과는 저장하지 않는다.
+     */
     @PluginMethod
     public void getThumb(PluginCall call) {
         String uri = call.getString("uri");
         int size = call.getInt("size", THUMB_SIZE);
         thumbs.execute(() -> {
             JSObject result = new JSObject();
+            int epoch = thumbEpoch;
             try {
                 File dir = new File(getContext().getCacheDir(), "thumbs");
                 File cached = new File(dir, Integer.toHexString(uri.hashCode()) + "_" + uri.length() + "_" + size);
-                String dataUrl;
-                if (cached.exists()) {
-                    dataUrl = new String(Files.readAllBytes(cached.toPath()), StandardCharsets.UTF_8);
-                } else {
+                String dataUrl = cached.exists() ? new String(Files.readAllBytes(cached.toPath()), StandardCharsets.UTF_8) : null;
+                if (dataUrl != null && !dataUrl.startsWith("data:")) {
+                    // '없음' 기록: 크기가 같을 때만 믿는다. 예전 형식(빈 값)은 다시 읽는다.
+                    long now = sizeOf(Uri.parse(uri));
+                    if (dataUrl.isEmpty() || !dataUrl.equals(NO_ART + now)) dataUrl = null;
+                }
+                if (dataUrl == null) {
                     byte[] art = null;
+                    boolean failed = false;
                     try {
-                        art = embeddedPicture(Uri.parse(uri));
-                    } catch (Exception ignored) {
-                        // 앨범아트 없음으로 처리한다.
+                        art = embeddedPicture(getContext(), Uri.parse(uri));
+                    } catch (Exception e) {
+                        failed = true;
                     }
                     dataUrl = art == null ? "" : toDataUrl(art, size);
-                    dir.mkdirs();
-                    Files.write(cached.toPath(), dataUrl.getBytes(StandardCharsets.UTF_8));
+                    // 읽는 사이에 태그를 고쳤으면 저장하지 않는다.
+                    if (!failed && epoch == thumbEpoch) {
+                        dir.mkdirs();
+                        String keep = art == null ? NO_ART + sizeOf(Uri.parse(uri)) : dataUrl;
+                        Files.write(cached.toPath(), keep.getBytes(StandardCharsets.UTF_8));
+                    }
                 }
-                if (!dataUrl.isEmpty()) {
+                if (dataUrl.startsWith("data:")) {
                     result.put("dataUrl", dataUrl);
                 }
             } catch (Exception ignored) {
@@ -450,6 +601,25 @@ public class MusicPlayerPlugin extends Plugin {
             }
             call.resolve(result);
         });
+    }
+
+    private static final String NO_ART = "none:";
+    /** 태그를 고칠 때마다 올라간다. 그 전에 시작한 앨범아트 읽기는 결과를 저장하지 않는다. */
+    private volatile int thumbEpoch = 0;
+
+    /** 파일 크기. 알 수 없으면 -1. */
+    private long sizeOf(Uri uri) {
+        try {
+            if ("file".equals(uri.getScheme())) return new File(uri.getPath()).length();
+            if (!"content".equals(uri.getScheme())) return -1;
+            try (Cursor c = getContext().getContentResolver().query(uri, new String[] { OpenableColumns.SIZE }, null, null, null)) {
+                int at = c != null && c.moveToFirst() ? c.getColumnIndex(OpenableColumns.SIZE) : -1;
+                if (at >= 0 && !c.isNull(at)) return c.getLong(at);
+            }
+        } catch (Exception ignored) {
+            // 크기를 모르면 -1로 둔다.
+        }
+        return -1;
     }
 
     // ---- 태그 ----
@@ -490,8 +660,12 @@ public class MusicPlayerPlugin extends Plugin {
             } catch (Exception ignored) {
                 // 기본 분석기가 읽을 수 있는 만큼 보여 준다.
             }
+            // WAV·AIFF는 태그가 파일 끝 쪽에 있어서 앞부분과 기본 분석기로는 읽히지 않는다.
+            if (tags.isEmpty() && !ZipLibrary.ENTRY_SCHEME.equals(uri.getScheme())) {
+                tags.putAll(WavTags.read(getContext(), uri));
+            }
             try (MediaMetadataRetriever r = new MediaMetadataRetriever()) {
-                setSource(r, uri);
+                setSource(getContext(), r, uri);
                 fill(tags, r, "제목", MediaMetadataRetriever.METADATA_KEY_TITLE);
                 fill(tags, r, "아티스트", MediaMetadataRetriever.METADATA_KEY_ARTIST);
                 fill(tags, r, "앨범", MediaMetadataRetriever.METADATA_KEY_ALBUM);
@@ -564,6 +738,94 @@ public class MusicPlayerPlugin extends Plugin {
                 if (c != null && c.moveToFirst()) {
                     result.put("path", c.getString(0));
                     result.put("size", c.getLong(1));
+                }
+            }
+        }
+    }
+
+    // ---- 재생 기록 ----
+
+    /** 재생 서비스가 모아 둔 들은 시간을 넘기고 비운다. 화면이 받아서 달력 기록에 합친다. */
+    @PluginMethod
+    public void takeListens(PluginCall call) {
+        main.post(() -> {
+            PlaybackService service = PlaybackService.instance;
+            JSObject out = new JSObject();
+            try {
+                out.put("days", ListenLog.get().take(getContext(), service == null ? null : service.player()));
+            } catch (Exception e) {
+                out.put("days", new JSObject());
+            }
+            call.resolve(out);
+        });
+    }
+
+    // ---- 파일 관리 ----
+
+    private interface FileTask {
+        JSObject run() throws Exception;
+    }
+
+    private void runFileOp(PluginCall call, FileTask task) {
+        new Thread(() -> {
+            try {
+                JSObject result = task.run();
+                call.resolve(result == null ? new JSObject() : result);
+            } catch (Exception e) {
+                String message = e.getMessage() == null ? "작업을 마치지 못했습니다." : e.getMessage();
+                call.reject(message, FileOps.READ_ONLY.equals(message) ? "READ_ONLY" : null);
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void deleteItem(PluginCall call) {
+        String path = call.getString("path");
+        runFileOp(call, () -> {
+            FileOps.delete(getContext(), path);
+            return null;
+        });
+    }
+
+    @PluginMethod
+    public void renameItem(PluginCall call) {
+        String path = call.getString("path"), name = call.getString("name");
+        boolean keepExt = Boolean.TRUE.equals(call.getBoolean("keepExt", false));
+        runFileOp(call, () -> {
+            JSObject out = new JSObject();
+            out.put("path", FileOps.rename(getContext(), path, name, keepExt));
+            return out;
+        });
+    }
+
+    @PluginMethod
+    public void readTags(PluginCall call) {
+        String uri = call.getString("uri");
+        runFileOp(call, () -> FileOps.readTags(getContext(), uri));
+    }
+
+    @PluginMethod
+    public void writeTags(PluginCall call) {
+        String uri = call.getString("uri");
+        JSObject fields = call.getObject("fields", new JSObject());
+        String art = call.getString("art");
+        boolean removeArt = Boolean.TRUE.equals(call.getBoolean("removeArt", false));
+        runFileOp(call, () -> {
+            FileOps.writeTags(getContext(), uri, fields, art, removeArt);
+            forgetThumbs(uri);
+            return null;
+        });
+    }
+
+    /** 앨범아트를 바꾸면 리스트용 작은 그림을 다시 만들게 한다. */
+    private void forgetThumbs(String uri) {
+        thumbEpoch++;
+        File[] cached = new File(getContext().getCacheDir(), "thumbs").listFiles();
+        String prefix = Integer.toHexString(uri.hashCode()) + "_" + uri.length() + "_";
+        if (cached != null) {
+            for (File f : cached) {
+                if (f.getName().startsWith(prefix)) {
+                    f.delete();
                 }
             }
         }
@@ -655,7 +917,7 @@ public class MusicPlayerPlugin extends Plugin {
             try {
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
-                values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                values.put(MediaStore.Images.Media.MIME_TYPE, name.toLowerCase(java.util.Locale.ROOT).endsWith(".gif") ? "image/gif" : "image/jpeg");
                 values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/DAA");
                 Uri target = getContext().getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
                 if (target == null) {
@@ -744,7 +1006,7 @@ public class MusicPlayerPlugin extends Plugin {
         public void close() {}
     }
 
-    private static String toDataUrl(byte[] art, int maxSize) {
+    static String toDataUrl(byte[] art, int maxSize) {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(art, 0, art.length, bounds);
@@ -777,6 +1039,14 @@ public class MusicPlayerPlugin extends Plugin {
         long position = call.getDouble("position", 0.0).longValue();
         boolean play = call.getBoolean("play", false);
         String folder = call.getString("folder");
+        String name = call.getString("name");
+        long[] durations = new long[tracks.length()];
+        for (int i = 0; i < durations.length; i++) {
+            JSONObject t = tracks.optJSONObject(i);
+            durations[i] = t == null ? 0 : Math.max(0, t.optLong("duration", 0));
+        }
+        PlaybackService.queueName = name;
+        PlaybackService.queueDurations = durations;
         withController(call, c -> {
             try {
                 PlaybackService service = PlaybackService.instance;
@@ -794,6 +1064,7 @@ public class MusicPlayerPlugin extends Plugin {
                         c.play();
                     }
                     emitState(); // 앱을 다시 열어도 재생 중인 곡을 끊지 않는다.
+                    MusicWidget.update(getContext());
                     return;
                 }
                 List<MediaItem> items = new ArrayList<>(tracks.length());
@@ -876,15 +1147,20 @@ public class MusicPlayerPlugin extends Plugin {
         String folder = call.getString("folder", "");
         JSONArray uris = call.getArray("uris");
         JSObject positions = new JSObject();
+        JSONArray done = new JSONArray();
         for (int i = 0; uris != null && i < uris.length(); i++) {
             String uri = uris.optString(i);
             long position = store.position(uri);
             if (position > 0) {
                 positions.put(uri, position);
             }
+            if (store.done(uri)) {
+                done.put(uri);
+            }
         }
         JSObject result = new JSObject();
         result.put("positions", positions);
+        result.put("done", done);
         String last = store.lastUri(folder);
         if (last != null) {
             result.put("uri", last);
@@ -893,6 +1169,38 @@ public class MusicPlayerPlugin extends Plugin {
         if (lastFolder != null) {
             result.put("lastFolder", lastFolder);
         }
+        call.resolve(result);
+    }
+
+    /** 폴더의 청취 기록을 지운다. 북마크와 재생 기록(달력)은 그대로 둔다. */
+    @PluginMethod
+    public void resetResume(PluginCall call) {
+        String folder = call.getString("folder", "");
+        JSONArray uris = call.getArray("uris");
+        java.util.List<String> list = new java.util.ArrayList<>();
+        for (int i = 0; uris != null && i < uris.length(); i++) {
+            list.add(uris.optString(i));
+        }
+        new ResumeStore(getContext()).reset(folder, list);
+        call.resolve();
+    }
+
+    /** 전체 내보내기: 트랙별 들은 위치, 다 들음, 폴더별 마지막 트랙 */
+    @PluginMethod
+    public void exportResume(PluginCall call) {
+        try {
+            call.resolve(JSObject.fromJSONObject(new ResumeStore(getContext()).dump()));
+        } catch (JSONException e) {
+            call.reject("이어 듣기 기록을 읽지 못했습니다.");
+        }
+    }
+
+    /** 전체 들여오기. 이 기기에 없는 위치만 채운다. */
+    @PluginMethod
+    public void importResume(PluginCall call) {
+        JSObject data = call.getObject("data", new JSObject());
+        JSObject result = new JSObject();
+        result.put("added", new ResumeStore(getContext()).restore(data));
         call.resolve(result);
     }
 
@@ -909,6 +1217,21 @@ public class MusicPlayerPlugin extends Plugin {
         });
     }
 
+    /** 반복 모드: off(순서대로), all(전체 반복), one(한 곡 반복), single(한 곡만 재생) */
+    @PluginMethod
+    public void setRepeat(PluginCall call) {
+        String mode = call.getString("mode", "off");
+        withController(call, c -> {
+            PlaybackService.playOnce = "single".equals(mode);
+            c.setRepeatMode("one".equals(mode) ? Player.REPEAT_MODE_ONE
+                : "all".equals(mode) ? Player.REPEAT_MODE_ALL : Player.REPEAT_MODE_OFF);
+            PlaybackService service = PlaybackService.instance;
+            if (service != null) {
+                service.applyPlayOnce();
+            }
+        });
+    }
+
     @PluginMethod
     public void setEq(PluginCall call) {
         JSONArray values = call.getArray("gains");
@@ -918,6 +1241,41 @@ public class MusicPlayerPlugin extends Plugin {
         }
         EqProcessor.configure(call.getBoolean("enabled", false), gains);
         call.resolve();
+    }
+
+    /** 앨범아트 숨기기: 알림·잠금화면의 앨범아트도 흐리게 한다. */
+    @PluginMethod
+    public void setHideArt(PluginCall call) {
+        boolean hide = call.getBoolean("hide", false);
+        getActivity().runOnUiThread(() -> {
+            PlaybackService.setHideArt(getContext(), hide);
+            call.resolve();
+        });
+    }
+
+    // ---- 홈 화면 위젯 ----
+
+    @PluginMethod
+    public void widgetPrefs(PluginCall call) {
+        MusicWidget.setPrefs(getContext(), call.getString("theme", "black"), call.getInt("back", 10), call.getInt("fwd", 10));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void pinWidget(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("ok", MusicWidget.pin(getContext(), call.getString("kind", "")));
+        call.resolve(result);
+    }
+
+    /** 위젯에서 누른 북마크와 '재생' 요청을 가져간다. */
+    @PluginMethod
+    public void takeWidget(PluginCall call) {
+        try {
+            call.resolve(JSObject.fromJSONObject(MusicWidget.take(getContext())));
+        } catch (JSONException e) {
+            call.reject(e.getMessage());
+        }
     }
 
     @PluginMethod

@@ -51,7 +51,7 @@ enum MediaLibrary {
 
     /// 재생 엔진은 ipod-library 주소를 직접 못 여는 경우가 있어 앱 캐시로 복사해 둔다.
     static func playableURL(_ uri: String) throws -> URL {
-        guard let url = URL(string: uri) else { throw StreamError.message("곡을 찾을 수 없습니다.") }
+        guard let url = URL(string: uri) else { throw StreamError.message("트랙을 찾을 수 없습니다.") }
         if (try? AVAudioFile(forReading: url)) != nil { return url }
         let id = URLComponents(string: uri)?.queryItems?.first(where: { $0.name == "id" })?.value ?? ZipLibrary.hash(uri)
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("library", isDirectory: true)
@@ -67,7 +67,7 @@ enum MediaLibrary {
             exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A)
             type = .m4a
         }
-        guard let session = exporter else { throw StreamError.message("이 곡은 재생할 수 없습니다.") }
+        guard let session = exporter else { throw StreamError.message("이 트랙은 재생할 수 없습니다.") }
         let target = dir.appendingPathComponent("\(id).\(type == .caf ? "caf" : "m4a")")
         let partial = dir.appendingPathComponent("\(id).part.\(type == .caf ? "caf" : "m4a")")
         try? FileManager.default.removeItem(at: partial)
@@ -76,7 +76,7 @@ enum MediaLibrary {
         let done = DispatchSemaphore(value: 0)
         session.exportAsynchronously { done.signal() }
         done.wait()
-        guard session.status == .completed else { throw StreamError.message("이 곡은 재생할 수 없습니다.") }
+        guard session.status == .completed else { throw StreamError.message("이 트랙은 재생할 수 없습니다.") }
         try FileManager.default.moveItem(at: partial, to: target)
         return target
     }
@@ -92,6 +92,15 @@ enum Artwork {
         }
         guard let data = rawData(uri), let image = UIImage(data: data) else { return nil }
         return resize(image, maxSize)
+    }
+
+    /// 앨범아트 숨기기용 흐린 그림. 만들지 못하면 원본 대신 nil을 돌려준다.
+    static func blurred(_ image: UIImage) -> UIImage? {
+        guard let input = CIImage(image: image) else { return nil }
+        let sigma = Double(max(input.extent.width, input.extent.height)) * 0.012
+        let output = input.clampedToExtent().applyingGaussianBlur(sigma: sigma)
+        guard let cg = CIContext().createCGImage(output, from: input.extent) else { return nil }
+        return UIImage(cgImage: cg)
     }
 
     static func dataUrl(_ uri: String, maxSize: Int) -> String? {

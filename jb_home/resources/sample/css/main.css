@@ -15,6 +15,7 @@
 ----------------------- */
 main {
   background: url("../img/main/mainVisual.png") no-repeat center center/cover;
+  min-height: 48rem;
 }
 main .m_inner {
   width: calc(100% - min(6rem, 6vw));
@@ -326,9 +327,7 @@ main .m_login .lg_util ul li a {
   padding: 2rem 3.2rem 2.4rem;
   background: #ffffff;
   border: 0.1rem solid #f3f3f8;
-  border-radius: 1.6rem;
   min-height: 28rem;
-  box-shadow: 0 10px 23px 3px rgba(59, 56, 68, 0.04);
 }
 @media screen and (max-width: 720px) {
   .noticeZone .nz_board {
@@ -394,7 +393,6 @@ main .m_login .lg_util ul li a {
   min-height: 24rem;
   box-sizing: border-box;
   padding: 3.2rem 4rem;
-  border-radius: 1.6rem;
   color: #ffffff;
   background: url("../img/main/nzEvent.png") no-repeat center center/cover;
   background-repeat: no-repeat;

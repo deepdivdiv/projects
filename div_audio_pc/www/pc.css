@@ -93,6 +93,7 @@ body.dropping .dropFrame { display: flex; }
 .rowMenu button { display: block; width: 100%; padding: 8px 12px; border-radius: 6px; text-align: left; font-size: 14px; }
 .rowMenu button:hover { background: rgba(var(--ink),.1); }
 .rowMenu .danger { color: var(--danger); }
+.rowMenu button:disabled { opacity: .45; background: none; }
 
 /* 아래쪽 창은 넓은 화면에서 가운데 카드로 띄운다. */
 @media (min-width: 620px) {
@@ -225,6 +226,7 @@ body.cpMode .dropFrame span { margin-bottom: 10px; }
 /* 재생 중인 폴더(시안 B): 폴더 아이콘 자리가 강조색 동그라미 속 막대 세 개가 되고, 이름은 강조색, 아랫줄 앞에 '재생 중 ·' */
 .nowEq { display: none; }
 #playlist .groupRow.on:not(.subGroup) .tile { width: 28px; height: 28px; margin: -1px; border-radius: 50%; background: var(--highlight); color: #1a1a1a; }
+.light #playlist .groupRow.on:not(.subGroup) .tile { color: #fff; } /* 밝은 테마는 강조색이 짙어서 막대를 흰색으로 */
 #playlist .groupRow.on:not(.subGroup) .tile > svg { display: none; }
 #playlist .groupRow.on:not(.subGroup) .nowEq { display: grid; place-items: center; }
 .nowEq svg { width: 13px; height: 13px; }

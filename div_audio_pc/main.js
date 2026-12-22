@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, nativeTheme, protocol, screen, session, shell } = require('electron');
+const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, ipcMain, nativeImage, nativeTheme, protocol, screen, session, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { fileURLToPath } = require('url');
@@ -204,13 +204,27 @@ const api = {
     return { path: file };
   },
   async saveImage(name, base64) {
-    const file = await askSavePath(name, 'pictures', [{ name: 'JPEG 이미지', extensions: ['jpg'] }]);
+    const gif = /\.gif$/i.test(name); // 움짤로 내보낸 북마크 이미지
+    const file = await askSavePath(name, 'pictures', [gif ? { name: 'GIF 움짤', extensions: ['gif'] } : { name: 'JPEG 이미지', extensions: ['jpg'] }]);
     if (!file) return { cancelled: true };
     await fs.promises.writeFile(file, Buffer.from(base64, 'base64'));
     return { path: file };
   },
   copyText: text => clipboard.writeText(text),
-  copyImage: base64 => clipboard.writeImage(nativeImage.createFromBuffer(Buffer.from(base64, 'base64'))),
+  // Electron 45부터 clipboard.writeImage가 없어지고 ClipboardItem으로 쓴다. 다른 프로그램에 붙여 넣을 수 있게 PNG로 바꾼다.
+  async copyImage(base64) {
+    const png = nativeImage.createFromBuffer(Buffer.from(base64, 'base64')).toPNG();
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+  },
+  // 움짤은 그림으로 복사하면 멈춘 한 장이 되므로, 임시 폴더에 파일로 써서 파일째 복사한다(탐색기, 메신저에 붙여 넣기).
+  async copyFile(name, base64) {
+    const dir = path.join(app.getPath('temp'), 'DIV AUDIO APP');
+    await fs.promises.mkdir(dir, { recursive: true });
+    const file = path.join(dir, safeName(name));
+    await fs.promises.writeFile(file, Buffer.from(base64, 'base64'));
+    clipboard.clear();
+    clipboard.writeBuffer('FileNameW', Buffer.from(file + '\0', 'ucs2'));
+  },
   showInFolder: file => shell.showItemInFolder(file),
   // ---- 창 ----
   windowState: () => windowState(),

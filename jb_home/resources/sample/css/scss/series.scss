@@ -1,0 +1,4 @@
+@charset "UTF-8";
+// 시리즈 목록(series.html) 전용 스타일. 공통 CSS(common.css·board.css·sub.css) 뒤에 읽어 그 위에 얹는다.
+@use 'utils';
+@use 'pages/series';

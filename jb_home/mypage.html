@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>마이페이지 - 나의 학습</title>
+    <link rel="stylesheet" href="resources/font/font.css">
+    <link rel="stylesheet" href="resources/sample/css/reset.css">
+    <link rel="stylesheet" href="resources/sample/css/common.css">
+    <link rel="stylesheet" href="resources/sample/css/sub.css">
+    <link rel="stylesheet" href="resources/css/board.css">
+    <link rel="stylesheet" href="resources/sample/css/mypage-dashboard.css">
+</head>
+<body>
+    <div class="topStrip">
+        <img src="resources/sample/img/common/jsw_svg.svg" alt=""><p>본 교육사이트는 <strong>(재)전북특별자치도사회서비스원</strong>이 전북특별자치도 내 사회서비스기관을 대상으로 무상으로 제공하는 서비스입니다.</p>
+    </div>
+    <header class="skin01">
+        <div class="h_inner">
+            <a href="" class="logo"><img src="resources/sample/img/common/logo.png" alt=""></a>
+            <nav>
+                <ul class="depth1">
+                    <li><a href="#">교육원 소개</a></li>
+                    <li><a href="#">공통역량</a></li>
+                    <li><a href="#">시리즈</a></li>
+                </ul>
+            </nav>
+            <div class="h_side">
+                <button class="loginBtn">
+                    <i></i>
+                    <p>로그인</p>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <article class="sub_mypage">
+        <h1 class="none">마이페이지</h1>
+        <section>
+            <!-- LNB 열기 버튼 (1024px 이하에서만 보임) -->
+            <button type="button" class="bt-lnb" aria-controls="lnbArea" aria-label="메뉴열기"><span class="ico"></span></button>
+            <aside class="lnbArea" id="lnbArea">
+                <nav class="lnbInner">
+                    <h1>마이페이지</h1>
+                    <button type="button" class="lnbClose">메뉴닫기</button>
+                    <ul class="my_lnb">
+                        <li class="lnb_group">
+                            <p class="lnb_tit">학습</p>
+                            <ul class="lnb_depth">
+                                <li class="on"><a href="mypage.html" aria-current="page">나의 학습</a></li>
+                                <li><a href="/user/program">온라인 학습내역</a></li>
+                                <li><a href="/user/offline">오프라인 학습내역</a></li>
+                                <li><a href="#">수료증 내역</a></li>
+                            </ul>
+                        </li>
+                        <li class="lnb_group">
+                            <p class="lnb_tit">참여</p>
+                            <ul class="lnb_depth">
+                                <li><a href="#">관심 과정</a></li>
+                                <li><a href="#">나의 문의</a></li>
+                            </ul>
+                        </li>
+                        <li class="lnb_group">
+                            <p class="lnb_tit">내 정보</p>
+                            <ul class="lnb_depth">
+                                <li><a href="#">회원정보 수정</a></li>
+                            </ul>
+                        </li>
+                    </ul>
+                </nav>
+            </aside>
+            <div class="sec_cont">
+                <div class="sec_bread">
+                    <ul>
+                        <li><a href="index.html">홈</a></li>
+                        <li><a href="mypage.html">마이페이지</a></li>
+                        <li>나의 학습</li>
+                    </ul>
+                </div>
+                <div class="sec_tit">
+                    <h2>나의 학습</h2>
+                    <p>김서윤 님, 이번 달에 챙길 학습이 <strong data-month-count></strong> 있습니다.</p>
+                </div>
+                <!-- data-today : 서버 기준 오늘 날짜. 빼면 사용자 PC 날짜를 쓴다 (mypage-dashboard.js) -->
+                <div class="my_dash" data-today="2026-12-17">
+
+                    <!-- 지금 할 일 -->
+                    <div class="now_area">
+                        <!-- 보던 강의 : 내용은 수강 현황에서 이어볼 수 있는 과정을 최근 순으로 읽어 채운다 -->
+                        <div class="now_learn" aria-live="polite">
+                            <button type="button" class="thumb" data-act="resume"><img src="resources/sample/img/sub/dash_thumb01.png" alt=""><b></b></button>
+                            <div class="info">
+                                <div class="now_tit">
+                                    <p>보던 강의<span data-now="last"></span></p>
+                                    <div class="now_nav">
+                                        <button type="button" class="prev" aria-label="이전 강의"></button>
+                                        <span data-now="index"></span>
+                                        <button type="button" class="next" aria-label="다음 강의"></button>
+                                    </div>
+                                </div>
+                                <h3 data-now="name"></h3>
+                                <p class="lesson" data-now="lesson"></p>
+                                <div class="pg-s" style="--std: 80%">
+                                    <dl><dt data-now="pace"></dt><dd data-now="rate"></dd></dl>
+                                    <div class="bar"><progress value="0" max="100" aria-label="진도율, 수료 기준 80%"></progress></div>
+                                </div>
+                                <div class="now_btn">
+                                    <button type="button" class="bt-a-l" data-act="resume">이어보기<i class="arr-right"></i></button>
+                                    <button type="button" class="bt-c-l" data-act="lessons">강의 목록</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="now_todo">
+                            <p class="now_tit">마감 전에 할 일<b></b></p>
+                            <ul>
+                                <li><button type="button" data-act="exam" data-for="c3"><em class="lb-m" data-dday="c3"></em><span><strong>시험 응시</strong>개인정보 보호 실무</span></button></li>
+                                <li><button type="button" data-act="guide" data-for="c4"><em class="lb-m" data-dday="c4"></em><span><strong>장소와 준비물 확인</strong>사례관리 기록 워크숍</span></button></li>
+                                <li><button type="button" data-act="survey" data-for="c7"><em class="lb-m" data-dday="c7"></em><span><strong>설문 내고 수료증 받기</strong>긴급복지 신고의무자 교육</span></button></li>
+                            </ul>
+                            <p class="todo_none" hidden>급한 일은 모두 마쳤습니다.</p>
+                        </div>
+                    </div>
+
+                    <!-- 바로 처리 -->
+                    <div class="tool_area">
+                        <ul>
+                            <li><button type="button" data-tool="csv"><i class="ico-down"></i><span><strong>이수내역 내려받기</strong><em data-count="done"></em>, 엑셀용 파일</span></button></li>
+                            <li><button type="button" data-tool="certs"><i class="ico-file"></i><span><strong>수료증 한 번에 인쇄</strong><em data-count="done"></em>, PDF 저장 가능</span></button></li>
+                            <li><button type="button" data-tool="ics"><i class="ico-calendar"></i><span><strong>내 캘린더에 저장</strong><em data-count="open"></em>, 하루 전 알림</span></button></li>
+                            <li><a href="#"><i class="ico-send"></i><span><strong>학습 문의하기</strong>1:1 문의 작성</span></a></li>
+                        </ul>
+                    </div>
+
+                    <!-- 수강 현황 : 과정 한 줄(.cs_item)의 data-* 가 화면 전체의 기준 자료다 -->
+                    <div class="cs_area">
+                        <div class="bd_tit">
+                            <h3>수강 현황</h3>
+                            <div class="cs_util form-m">
+                                <select id="csType" aria-label="교육 유형">
+                                    <option value="all">모든 유형</option>
+                                    <option value="duty">의무교육</option>
+                                    <option value="on">온라인</option>
+                                    <option value="off">오프라인</option>
+                                </select>
+                                <select id="csSort" aria-label="정렬">
+                                    <option value="due">마감 임박순</option>
+                                    <option value="last">최근 학습순</option>
+                                    <option value="name">과정명순</option>
+                                </select>
+                                <input type="text" id="csSearch" placeholder="과정명 검색" aria-label="과정명 검색">
+                            </div>
+                        </div>
+                        <div class="sec_tabmenu">
+                            <ul class="tab-l ud">
+                                <li class="on" data-filter="all"><button type="button" aria-pressed="true">전체<b></b></button></li>
+                                <li data-filter="ing"><button type="button" aria-pressed="false">수강 중<b></b></button></li>
+                                <li data-filter="plan"><button type="button" aria-pressed="false">수강 예정<b></b></button></li>
+                                <li data-filter="done"><button type="button" aria-pressed="false">수료<b></b></button></li>
+                                <li data-filter="fail"><button type="button" aria-pressed="false">미수료<b></b></button></li>
+                            </ul>
+                        </div>
+                        <ul class="cs_list">
+                            <li class="cs_item" id="c3" data-state="ing" data-type="on" data-duty data-start="2026-11-24" data-end="2026-12-20" data-last="2026-12-15" data-hours="4">
+                                <p class="cs_due"><strong data-dday="c3"></strong><span>12.20 마감</span></p>
+                                <div class="cs_info">
+                                    <div class="cs_lab"><em class="lb-s po">온라인</em><em class="lb-s ne">의무교육</em></div>
+                                    <p class="tit">개인정보 보호 실무</p>
+                                    <p class="cs_date">2026.11.24 ~ 2026.12.20, 4시간</p>
+                                </div>
+                                <ol class="cs_step" aria-label="수료조건">
+                                        <li class="ok" data-cond="rate">
+                                            <p>진도<b>100%</b></p>
+                                            <div class="pg-xs" style="--std: 80%"><progress value="100" max="100" aria-label="진도 100%"></progress></div>
+                                            <span>80% 이상</span>
+                                        </li>
+                                        <li class="now" data-cond="exam">
+                                            <p>시험<b>응시 전</b></p>
+                                            <div class="pg-xs" style="--std: 60%"><progress value="0" max="100" aria-label="시험 응시 전"></progress></div>
+                                            <span>60점 이상</span>
+                                        </li>
+                                        <li data-cond="survey">
+                                            <p>설문<b>참여 전</b></p>
+                                            <div class="pg-xs"><progress value="0" max="1" aria-label="설문 참여 전"></progress></div>
+                                            <span>필수 참여</span>
+                                        </li>
+                                    </ol>
+                                <div class="cs_btn">
+                                    <button type="button" class="bt-a-m po" data-act="exam">시험 응시</button>
+                                    <button type="button" class="cs_more" aria-expanded="false" aria-label="개인정보 보호 실무 메뉴 더보기"></button>
+                                </div>
+                            </li>
+                            <li class="cs_item" id="c4" data-state="plan" data-type="off" data-start="2026-12-21" data-end="2026-12-21" data-last="2026-12-01" data-hours="6" data-when="12월 21일(월) 10:00 ~ 17:00" data-place="전주 교육장 3층 대강의실" data-bring="신분증과 필기도구">
+                                <p class="cs_due"><strong data-dday="c4"></strong><span>12.21 교육</span></p>
+                                <div class="cs_info">
+                                    <div class="cs_lab"><em class="lb-s">오프라인</em></div>
+                                    <p class="tit">사례관리 기록 워크숍</p>
+                                    <p class="cs_date">2026.12.21, 6시간</p>
+                                </div>
+                                <ul class="cs_place">
+                                    <li class="time">10:00 ~ 17:00</li>
+                                    <li class="place">전주 교육장 3층 대강의실</li>
+                                </ul>
+                                <div class="cs_btn">
+                                    <button type="button" class="bt-a-m po" data-act="guide">교육 안내</button>
+                                    <button type="button" class="cs_more" aria-expanded="false" aria-label="사례관리 기록 워크숍 메뉴 더보기"></button>
+                                </div>
+                            </li>
+                            <li class="cs_item" id="c7" data-state="ing" data-type="on" data-duty data-start="2026-11-24" data-end="2026-12-24" data-last="2026-12-11" data-hours="2" data-cert-no="제 2026-1873호">
+                                <p class="cs_due"><strong data-dday="c7"></strong><span>12.24 마감</span></p>
+                                <div class="cs_info">
+                                    <div class="cs_lab"><em class="lb-s po">온라인</em><em class="lb-s ne">의무교육</em></div>
+                                    <p class="tit">긴급복지 신고의무자 교육</p>
+                                    <p class="cs_date">2026.11.24 ~ 2026.12.24, 2시간</p>
+                                </div>
+                                <ol class="cs_step" aria-label="수료조건">
+                                        <li class="ok" data-cond="rate">
+                                            <p>진도<b>100%</b></p>
+                                            <div class="pg-xs" style="--std: 80%"><progress value="100" max="100" aria-label="진도 100%"></progress></div>
+                                            <span>80% 이상</span>
+                                        </li>
+                                        <li class="ok" data-cond="exam">
+                                            <p>시험<b>85점</b></p>
+                                            <div class="pg-xs" style="--std: 60%"><progress value="85" max="100" aria-label="시험 85점"></progress></div>
+                                            <span>60점 이상</span>
+                                        </li>
+                                        <li class="now" data-cond="survey">
+                                            <p>설문<b>참여 전</b></p>
+                                            <div class="pg-xs"><progress value="0" max="1" aria-label="설문 참여 전"></progress></div>
+                                            <span>제출하면 수료</span>
+                                        </li>
+                                    </ol>
+                                <div class="cs_btn">
+                                    <button type="button" class="bt-a-m po" data-act="survey">설문 참여</button>
+                                    <button type="button" class="cs_more" aria-expanded="false" aria-label="긴급복지 신고의무자 교육 메뉴 더보기"></button>
+                                </div>
+                            </li>
+                            <li class="cs_item" id="c1" data-state="ing" data-type="on" data-start="2026-11-20" data-end="2026-12-31" data-last="2026-12-16" data-hours="8" data-lesson="12차시" data-lesson-name="키오스크 장애 발생 시 응대 절차" data-position="12분 40초" data-need="1" data-thumb="resources/sample/img/sub/dash_thumb01.png">
+                                <p class="cs_due"><strong data-dday="c1"></strong><span>12.31 마감</span></p>
+                                <div class="cs_info">
+                                    <div class="cs_lab"><em class="lb-s po">온라인</em></div>
+                                    <p class="tit">배리어프리 키오스크 운영 실무</p>
+                                    <p class="cs_date">2026.11.20 ~ 2026.12.31, 8시간</p>
+                                </div>
+                                <ol class="cs_step" aria-label="수료조건">
+                                        <li class="now" data-cond="rate">
+                                            <p>진도<b>75%</b></p>
+                                            <div class="pg-xs" style="--std: 80%"><progress value="75" max="100" aria-label="진도 75%"></progress></div>
+                                            <span>80% 이상</span>
+                                        </li>
+                                        <li data-cond="exam">
+                                            <p>시험<b>응시 전</b></p>
+                                            <div class="pg-xs" style="--std: 60%"><progress value="0" max="100" aria-label="시험 응시 전"></progress></div>
+                                            <span>60점 이상</span>
+                                        </li>
+                                        <li data-cond="survey">
+                                            <p>설문<b>참여 전</b></p>
+                                            <div class="pg-xs"><progress value="0" max="1" aria-label="설문 참여 전"></progress></div>
+                                            <span>필수 참여</span>
+                                        </li>
+                                    </ol>
+                                <div class="cs_btn">
+                                    <button type="button" class="bt-a-m po" data-act="resume">이어보기</button>
+                                    <button type="button" class="cs_more" aria-expanded="false" aria-label="배리어프리 키오스크 운영 실무 메뉴 더보기"></button>
+                                </div>
+                            </li>
+                            <li class="cs_item" id="c2" data-state="ing" data-type="on" data-start="2026-12-01" data-end="2027-01-15" data-last="2026-12-14" data-hours="10" data-lesson="8차시" data-lesson-name="갈등 상황에서 듣고 되묻기" data-position="3분 15초" data-need="8">
+                                <p class="cs_due"><strong data-dday="c2"></strong><span>1.15 마감</span></p>
+                                <div class="cs_info">
+                                    <div class="cs_lab"><em class="lb-s po">온라인</em></div>
+                                    <p class="tit">사회서비스 현장의 의사소통</p>
+                                    <p class="cs_date">2026.12.01 ~ 2027.01.15, 10시간</p>
+                                </div>
+                                <ol class="cs_step" aria-label="수료조건">
+                                        <li class="now" data-cond="rate">
+                                            <p>진도<b>40%</b></p>
+                                            <div class="pg-xs" style="--std: 80%"><progress value="40" max="100" aria-label="진도 40%"></progress></div>
+                                            <span>80% 이상</span>
+                                        </li>
+                                        <li data-cond="exam">
+                                            <p>시험<b>응시 전</b></p>
+                                            <div class="pg-xs" style="--std: 60%"><progress value="0" max="100" aria-label="시험 응시 전"></progress></div>
+                                            <span>60점 이상</span>
+                                        </li>
+                                        <li data-cond="survey">
+                                            <p>설문<b>참여 전</b></p>
+                                            <div class="pg-xs"><progress value="0" max="1" aria-label="설문 참여 전"></progress></div>
+                                            <span>필수 참여</span>
+                                        </li>
+                                    </ol>
+                                <div class="cs_btn">
+                                    <button type="button" class="bt-a-m po" data-act="resume">이어보기</button>
+                                    <button type="button" class="cs_more" aria-expanded="false" aria-label="사회서비스 현장의 의사소통 메뉴 더보기"></button>
+                                </div>
+                            </li>
+                            <li class="cs_item" id="c5" data-state="done" data-type="on" data-duty data-start="2026-10-01" data-end="2026-10-31" data-last="2026-10-18" data-hours="2" data-done="2026-10-18" data-cert-no="제 2026-1204호">
+                                <p class="cs_due"><strong>수료</strong><span>10.18</span></p>
+                                <div class="cs_info">
+                                    <div class="cs_lab"><em class="lb-s po">온라인</em><em class="lb-s ne">의무교육</em></div>
+                                    <p class="tit">직장 내 장애인 인식개선 교육</p>
+                                    <p class="cs_date">2026.10.01 ~ 2026.10.31, 2시간</p>
+                                </div>
+                                <ol class="cs_step" aria-label="수료조건">
+                                        <li class="ok" data-cond="rate">
+                                            <p>진도<b>100%</b></p>
+                                            <div class="pg-xs" style="--std: 80%"><progress value="100" max="100" aria-label="진도 100%"></progress></div>
+                                            <span>80% 이상</span>
+                                        </li>
+                                        <li class="ok" data-cond="exam">
+                                            <p>시험<b>90점</b></p>
+                                            <div class="pg-xs" style="--std: 60%"><progress value="90" max="100" aria-label="시험 90점"></progress></div>
+                                            <span>60점 이상</span>
+                                        </li>
+                                        <li class="ok" data-cond="survey">
+                                            <p>설문<b>완료</b></p>
+                                            <div class="pg-xs"><progress value="1" max="1" aria-label="설문 완료"></progress></div>
+                                            <span>필수 참여</span>
+                                        </li>
+                                    </ol>
+                                <div class="cs_btn">
+                                    <button type="button" class="bt-b-m po" data-act="cert">수료증 보기</button>
+                                    <button type="button" class="cs_more" aria-expanded="false" aria-label="직장 내 장애인 인식개선 교육 메뉴 더보기"></button>
+                                </div>
+                            </li>
+                            <li class="cs_item" id="c6" data-state="done" data-type="on" data-duty data-start="2026-09-01" data-end="2026-09-30" data-last="2026-09-12" data-hours="2" data-done="2026-09-12" data-cert-no="제 2026-0958호">
+                                <p class="cs_due"><strong>수료</strong><span>9.12</span></p>
+                                <div class="cs_info">
+                                    <div class="cs_lab"><em class="lb-s po">온라인</em><em class="lb-s ne">의무교육</em></div>
+                                    <p class="tit">직장 내 성희롱 예방교육</p>
+                                    <p class="cs_date">2026.09.01 ~ 2026.09.30, 2시간</p>
+                                </div>
+                                <ol class="cs_step" aria-label="수료조건">
+                                        <li class="ok" data-cond="rate">
+                                            <p>진도<b>100%</b></p>
+                                            <div class="pg-xs" style="--std: 80%"><progress value="100" max="100" aria-label="진도 100%"></progress></div>
+                                            <span>80% 이상</span>
+                                        </li>
+                                        <li class="ok" data-cond="exam">
+                                            <p>시험<b>80점</b></p>
+                                            <div class="pg-xs" style="--std: 60%"><progress value="80" max="100" aria-label="시험 80점"></progress></div>
+                                            <span>60점 이상</span>
+                                        </li>
+                                        <li class="ok" data-cond="survey">
+                                            <p>설문<b>완료</b></p>
+                                            <div class="pg-xs"><progress value="1" max="1" aria-label="설문 완료"></progress></div>
+                                            <span>필수 참여</span>
+                                        </li>
+                                    </ol>
+                                <div class="cs_btn">
+                                    <button type="button" class="bt-b-m po" data-act="cert">수료증 보기</button>
+                                    <button type="button" class="cs_more" aria-expanded="false" aria-label="직장 내 성희롱 예방교육 메뉴 더보기"></button>
+                                </div>
+                            </li>
+                            <li class="cs_item" id="c8" data-state="fail" data-type="on" data-start="2026-05-01" data-end="2026-06-30" data-last="2026-06-22" data-hours="8">
+                                <p class="cs_due"><strong>미수료</strong><span>6.30 종료</span></p>
+                                <div class="cs_info">
+                                    <div class="cs_lab"><em class="lb-s po">온라인</em></div>
+                                    <p class="tit">노인인권과 존엄한 돌봄</p>
+                                    <p class="cs_date">2026.05.01 ~ 2026.06.30, 8시간</p>
+                                </div>
+                                <ol class="cs_step" aria-label="수료조건">
+                                        <li data-cond="rate">
+                                            <p>진도<b>65%</b></p>
+                                            <div class="pg-xs" style="--std: 80%"><progress value="65" max="100" aria-label="진도 65%"></progress></div>
+                                            <span>80% 이상</span>
+                                        </li>
+                                        <li data-cond="exam">
+                                            <p>시험<b>미응시</b></p>
+                                            <div class="pg-xs" style="--std: 60%"><progress value="0" max="100" aria-label="시험 미응시"></progress></div>
+                                            <span>60점 이상</span>
+                                        </li>
+                                        <li data-cond="survey">
+                                            <p>설문<b>미참여</b></p>
+                                            <div class="pg-xs"><progress value="0" max="1" aria-label="설문 미참여"></progress></div>
+                                            <span>필수 참여</span>
+                                        </li>
+                                    </ol>
+                                <div class="cs_btn">
+                                    <button type="button" class="bt-b-m" data-act="retry">재수강 신청</button>
+                                    <button type="button" class="cs_more" aria-expanded="false" aria-label="노인인권과 존엄한 돌봄 메뉴 더보기"></button>
+                                </div>
+                            </li>
+                        </ul>
+                        <button type="button" class="bt-b-m cs_all" hidden></button>
+                        <div class="emptyBox" hidden>
+                            <p>해당하는 과정이 없습니다</p>
+                            <button type="button" class="bt-b-m cs_reset">조건 초기화</button>
+                        </div>
+                    </div>
+
+                    <!-- 올해 의무교육 -->
+                    <div class="duty_area">
+                        <div class="bd_tit">
+                            <h3>올해 의무교육</h3>
+                            <p><a href="#" class="moreBtn">과정 찾기</a></p>
+                        </div>
+                        <div class="pg-s duty_sum">
+                            <dl>
+                                <dt>12월 31일까지 이수</dt>
+                                <dd></dd>
+                            </dl>
+                            <progress value="0" max="5" aria-label="의무교육 이수 과목"></progress>
+                        </div>
+                        <ul class="duty_list">
+                            <li data-course="c3"><p>개인정보 보호 교육<span>시험과 설문 남음</span></p><button type="button" class="bt-b-s po" data-act="exam" data-for="c3">시험 응시</button></li>
+                            <li data-course="c7"><p>긴급복지 신고의무자 교육<span>설문만 남음</span></p><button type="button" class="bt-b-s po" data-act="survey" data-for="c7">설문 참여</button></li>
+                            <li><p>산업안전보건 교육<span>아직 신청하지 않음</span></p><a href="#" class="bt-a-s po">수강 신청</a></li>
+                            <li data-course="c5" class="done"><p>직장 내 장애인 인식개선 교육<span>2026.10.18 수료</span></p><button type="button" class="bt-b-s" data-act="cert" data-for="c5">수료증</button></li>
+                            <li data-course="c6" class="done"><p>직장 내 성희롱 예방교육<span>2026.09.12 수료</span></p><button type="button" class="bt-b-s" data-act="cert" data-for="c6">수료증</button></li>
+                        </ul>
+                    </div>
+
+                    <!-- 학습 일정 -->
+                    <div class="cal_area">
+                        <div class="bd_tit">
+                            <h3>학습 일정</h3>
+                            <div class="cal_nav">
+                                <button type="button" class="cal_prev" aria-label="이전 달"></button>
+                                <p aria-live="polite"></p>
+                                <button type="button" class="cal_next" aria-label="다음 달"></button>
+                                <button type="button" class="bt-b-s cal_today">오늘</button>
+                            </div>
+                        </div>
+                        <div class="cal_cont">
+                            <table class="cal_tb" aria-label="학습 일정 달력">
+                                <thead>
+                                    <tr><th scope="col">일</th><th scope="col">월</th><th scope="col">화</th><th scope="col">수</th><th scope="col">목</th><th scope="col">금</th><th scope="col">토</th></tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                            <div class="cal_plan" aria-live="polite">
+                                <p></p>
+                                <ul class="cal_list"></ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </article>
+
+    <!-- 수료증 미리보기 -->
+    <div class="layerPop" id="certLayer" role="dialog" aria-modal="true" aria-labelledby="certTit">
+        <div class="layerItem">
+            <button type="button" class="layerClose" aria-label="닫기"></button>
+            <p id="certTit">수료증 미리보기</p>
+            <!-- 증서 한 장. 여러 장을 열면 이 틀을 복제한다 -->
+            <div class="cert_list">
+                <div class="cert">
+                    <p class="cert_no" data-cert="no"></p>
+                    <h3>수료증</h3>
+                    <dl>
+                        <dt>성명</dt><dd>김서윤</dd>
+                        <dt>과정명</dt><dd data-cert="name"></dd>
+                        <dt>교육기간</dt><dd data-cert="period"></dd>
+                        <dt>교육시간</dt><dd data-cert="hours"></dd>
+                    </dl>
+                    <p class="cert_txt">위 사람은 본 교육원에서 실시한 교육과정을 성실히 이수하였기에 이 증서를 수여합니다.</p>
+                    <time data-cert="date"></time>
+                    <strong>전북특별자치도 사회서비스교육원</strong>
+                </div>
+            </div>
+            <div class="dlBtn">
+                <button type="button" class="bt-b-l" data-layer-cancel>닫기</button>
+                <button type="button" class="bt-a-l po" data-print>인쇄 · PDF 저장</button>
+            </div>
+        </div>
+    </div>
+<footer>
+    <img src="resources/sample/img/common/symbol_w.svg" alt="" class="f_obj">
+    <div class="f_head">
+        <div class="inner">
+            
+            <div class="f_logos">
+                <a href="" class="logo"></a>
+            </div>
+            <address>
+                <dl class="val-add">
+                    <dt>주소</dt>
+                    <dd>대전 유성구 지족로 364번길 92, 2층 소상공인시장진흥공단</dd>
+                </dl>
+                <dl class="val-call">
+                    <dt>대표전화</dt>
+                    
+                    <dd>02-6341-3315  |  평일 10:00 ~ 18:00 (주말공휴일 휴무) / 휴게시간 11:30 ~ 13:30</dd>
+                </dl>
+                <dl class="val-email">
+                    <dt>이메일</dt>
+                    <dd>sj.lee@snet-hrd.com</dd>
+                </dl>
+                
+                <dl class="val-zone">
+                    <dt><label for="footerZone">권역별 전문기관</label></dt>
+                    <dd>
+                        <select id="footerZone">
+                            <option value="SEOUL_GANGWON_IC" data-tel="02-6332-3003">서울·강원·인천권</option>
+                            <option value="GYEONGGI" data-tel="1600-6185">경기권</option>
+                            <option value="CHUNG_HONAM_JEJU" data-tel="02-782-8877">충청·호남·제주권</option>
+                            <option value="GYEONGSANG" data-tel="070-4322-3945">경상권</option>
+                        </select>
+                        
+                        <p id="footerZoneTel">02-6332-3003</p>
+                    </dd>
+                </dl>
+            </address>
+			<!--
+            <div class="f_side">
+                <em>법정의무교육, 똑똑하게 시작하세요</em>
+                <p>내가 들어야 할 법정의무교육, <br>
+                    직업군별로 한눈에 확인하세요!</p>
+                <a href="" class="bt-a-m po">수강신청하기 <i class="arr-right"></i></a>
+            </div>
+			-->
+        </div>
+    </div>
+    <div class="f_body">
+        <div class="inner">
+            <p>Copyright (C) 2026 디지털닥터. All rights reserved.</p>
+            <div class="ft_info">
+                <ul>
+                    
+                    <li class="f_import"><a href="/policy">개인정보처리방침</a></li>
+                    <li><a href="/terms">이용약관</a></li>
+                </ul>
+                <button type="button" class="topBtn" title="상단으로 이동합니다"></button>
+            </div>
+        </div>
+    </div>
+</footer>
+    <script src="resources/sample/js/common.js"></script>
+    <script src="resources/sample/js/sub.js"></script>
+    <script src="resources/sample/js/mypage-dashboard.js"></script>
+</body>
+</html>

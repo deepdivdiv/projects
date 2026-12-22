@@ -52,6 +52,32 @@ final class TreeBrowser {
         return roots;
     }
 
+    /**
+     * 연결한 폴더들의 실제 경로. primary:Music/강의 -> /storage/emulated/0/Music/강의, 1234-ABCD:책 -> /storage/1234-ABCD/책
+     * 라이브러리(트랙·앨범·아티스트)를 연결한 폴더 아래 파일로만 좁힐 때 쓴다.
+     */
+    static List<String> rootPaths(Context context) {
+        List<String> out = new ArrayList<>();
+        for (Uri root : roots(context)) {
+            String id = treeId(root);
+            int colon = id.indexOf(':');
+            if (colon < 0) continue;
+            String volume = id.substring(0, colon), rel = id.substring(colon + 1);
+            String base = "primary".equalsIgnoreCase(volume) ? "/storage/emulated/0" : "/storage/" + volume;
+            out.add(rel.isEmpty() ? base : base + "/" + rel.replaceAll("/+$", ""));
+        }
+        return out;
+    }
+
+    /** dir가 연결한 폴더(또는 그 하위)에 있는가 */
+    static boolean under(List<String> roots, String dir) {
+        if (dir == null || dir.isEmpty()) return false;
+        for (String r : roots) {
+            if (dir.equalsIgnoreCase(r) || dir.regionMatches(true, 0, r + "/", 0, r.length() + 1)) return true;
+        }
+        return false;
+    }
+
     /** primary:Music/강의 -> 강의, primary:Music -> Music, primary: -> primary */
     static String nameOf(String documentId) {
         int cut = Math.max(documentId.lastIndexOf('/'), documentId.lastIndexOf(':'));
@@ -124,9 +150,6 @@ final class TreeBrowser {
         if (path == null || path.isEmpty()) {
             return listRoots(context);
         }
-        if (path.startsWith(ZipLibrary.PATH_PREFIX)) {
-            return listZip(ZipLibrary.load(context, path));
-        }
         if (path.startsWith(ZIP_PREFIX)) {
             Uri uri = Uri.parse(path.substring(ZIP_PREFIX.length()));
             return listZip(ZipLibrary.open(context, source(context, uri), onSlow));
@@ -144,7 +167,7 @@ final class TreeBrowser {
         throw new IOException("ZIP 파일을 찾을 수 없습니다. 폴더를 다시 연결해 주세요.");
     }
 
-    private static JSObject listZip(JSObject zip) throws JSONException {
+    static JSObject listZip(JSObject zip) throws JSONException {
         String source = zip.getString("source");
         boolean known = source != null && source.startsWith("content:");
         String parent = known ? parent(source) : null;
@@ -218,6 +241,7 @@ final class TreeBrowser {
             } else if (child.name.toLowerCase(Locale.ROOT).endsWith(".egg")) {
                 JSObject item = new JSObject();
                 item.put("name", child.name);
+                item.put("path", link);
                 item.put("size", child.size);
                 eggs.put(item);
             } else if (ZipLibrary.isAudio(child.name)) {
@@ -225,6 +249,7 @@ final class TreeBrowser {
             } else if (ZipLibrary.isUnplayableAudio(child.name)) {
                 JSObject item = new JSObject();
                 item.put("name", child.name);
+                item.put("path", link);
                 item.put("size", child.size);
                 unplayable.put(item);
             }

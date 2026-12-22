@@ -2,7 +2,7 @@
   function goBack() {
     if (!$('nameDialog').hidden) { closeName(); return; }
     if (!$('addMenu').hidden || !$('listsMenu').hidden) { closeToolMenus(); return; }
-    const open = ['excerptMenu', 'markMenu', 'sleepMenu', 'licenses', 'info', 'exportMenu', 'itemMenu', 'tagEditor', 'speedMenu', 'plMenu'].find(id => !$(id).hidden);
+    const open = ['guideMenu', 'excerptMenu', 'markMenu', 'sleepMenu', 'licenses', 'info', 'exportMenu', 'itemMenu', 'tagEditor', 'speedMenu', 'plMenu'].find(id => !$(id).hidden);
     if (open) closeBottom(open);
     else if (!$('rowMenu').hidden) closeRowMenu();
     else if (!$('dialog').hidden) $('dialog').hidden = true;
@@ -752,7 +752,7 @@
   });
 
   // 오른쪽 클릭 메뉴
-  let menuTrack = null;
+  let menuTrack = null, menuFolder = null;
   function closeRowMenu() { $('rowMenu').hidden = true; }
   $('playlist').addEventListener('contextmenu', e => {
     const head = headOf(e.target), i = rowIndex(e.target);
@@ -761,6 +761,18 @@
     menuTrack = head ? tracksOfHead(head)[0] : playlist.tracks[i];
     if (head) selectOnly(tracksOfHead(head));
     else if (!selected.has(menuTrack.uri)) { anchor = i; selectOnly([menuTrack]); }
+    // 폴더 줄에서는 그 폴더의 북마크만 내보낼 수 있다. 곡이 하나뿐인 폴더는 폴더 줄이 없어서 곡 줄에서 연다.
+    const alone = !head && !e.target.closest('li').classList.contains('inGroup');
+    menuFolder = !head && !alone ? null : {
+      name: head && head.classList.contains('subGroup') ? menuTrack.subdir.split('/').pop() : menuTrack.place,
+      tracks: head ? tracksOfHead(head) : [menuTrack], scopeLabel: '이 폴더',
+    };
+    $('rowMarks').hidden = !menuFolder;
+    if (menuFolder) {
+      const count = folderMarks(menuFolder).length;
+      $('rowMarks').textContent = count ? `북마크 내보내기 (${count}개)` : '북마크 없음';
+      $('rowMarks').disabled = !count;
+    }
     const menu = $('rowMenu');
     menu.hidden = false;
     menu.style.left = Math.min(e.clientX, innerWidth - menu.offsetWidth - 8) + 'px';
@@ -772,6 +784,7 @@
   $('rowPlay').onclick = fromMenu(t => playFrom(playlist, playlist.tracks.indexOf(t)));
   $('rowInfo').onclick = fromMenu(openInfo);
   $('rowReveal').onclick = fromMenu(t => B.revealTrack(t.uri).catch(() => toast('파일을 찾을 수 없습니다.')));
+  $('rowMarks').onclick = fromMenu(() => openExport(menuFolder, 'here'));
   $('rowRemove').onclick = fromMenu(() => removeTracks(selectedTracks()));
   $('rowTags').onclick = fromMenu(() => editSelectedTags());
 

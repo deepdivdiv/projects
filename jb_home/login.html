@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>로그인</title>
+    <link rel="stylesheet" href="resources/font/font.css">
+    <link rel="stylesheet" href="resources/sample/css/reset.css">
+    <link rel="stylesheet" href="resources/sample/css/common.css">
+    <link rel="stylesheet" href="resources/css/board.css">
+    <link rel="stylesheet" href="resources/sample/css/main.css">
+    <link rel="stylesheet" href="resources/sample/css/login.css">
+</head>
+<body>
+    <div class="topStrip">
+        <img src="resources/sample/img/common/jsw_svg.svg" alt=""><p>본 교육사이트는 <strong>(재)전북특별자치도사회서비스원</strong>이 전북특별자치도 내 사회서비스기관을 대상으로 무상으로 제공하는 서비스입니다.</p>
+    </div>
+    <header class="skin01">
+        <div class="h_inner">
+            <a href="" class="logo"><img src="resources/sample/img/common/logo.png" alt=""></a>
+            <nav>
+                <ul class="depth1">
+                    <li><a href="#">교육원 소개</a></li>
+                    <li><a href="#">공통역량</a></li>
+                    <li><a href="#">시리즈</a></li>
+                </ul>
+            </nav>
+            <div class="h_side">
+                <button class="loginBtn">
+                    <i></i>
+                    <p>로그인</p>
+                </button>
+            </div>
+        </div>
+    </header>
+    <div class="loginWrap">
+        <div class="loginInner">
+            <div class="loginCopy">
+                <p>JEONBUK SOCIAL SERVICE ACADEMY</p>
+                <dl>
+                    <dt>전문적인 교육이 <strong>더 따뜻한 사회를 만듭니다</strong></dt>
+                    <dd>전북특별자치도 사회서비스 교육원이 언제나 여러분과 함께합니다</dd>
+                </dl>
+                <img src="resources/sample/img/common/login_obj.png" alt="">
+            </div>
+            <div class="loginArea">
+                <i class="symbol"></i>
+                <div class="loginTit">
+                    <em>전북특별자치도 사회서비스 교육원</em>
+                    <h1>LOGIN</h1>
+                    <p>서비스 이용을 위해 로그인해 주세요.</p>
+                </div>
+                <form class="loginForm" action="" method="post">
+                    <div class="loginINFO">
+                        <div class="form-xl">
+                            <input type="text" name="userId" id="userId" class="loginID" placeholder="아이디를 입력하세요" autocomplete="username">
+                        </div>
+                        <div class="form-xl">
+                            <input type="password" name="userPw" id="userPw" class="loginPW" placeholder="비밀번호를 입력하세요" autocomplete="current-password">
+                        </div>
+                        <p class="keyTooltip">Caps Lock이 켜져 있습니다.</p>
+                    </div>
+                    <button type="submit" class="bt-a-xl po">로그인</button>
+                </form>
+                <div class="snsLogin">
+                    <div class="sl_tit"><p>SNS 간편 로그인</p></div>
+                    <menu>
+                        <li>
+                            <span class="sl_recent">최근 사용</span>
+                            <a href="#"><img src="resources/sample/img/common/sns-kakao.svg" alt="카카오 로그인"></a>
+                        </li>
+                        <li>
+                            <span class="sl_recent">최근 사용</span>
+                            <a href="#"><img src="resources/sample/img/common/sns-naver.svg" alt="네이버 로그인"></a>
+                        </li>
+                    </menu>
+                </div>
+                <ul class="loginUtil">
+                    <li><a href="#">아이디 찾기</a></li>
+                    <li><a href="#">비밀번호 찾기</a></li>
+                    <li><a href="#">회원가입</a></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+<footer>
+    <img src="resources/sample/img/common/symbol_w.svg" alt="" class="f_obj">
+    <div class="f_head">
+        <div class="inner">
+            
+            <div class="f_logos">
+                <a href="" class="logo"></a>
+            </div>
+            <address>
+                <dl class="val-add">
+                    <dt>주소</dt>
+                    <dd>대전 유성구 지족로 364번길 92, 2층 소상공인시장진흥공단</dd>
+                </dl>
+                <dl class="val-call">
+                    <dt>대표전화</dt>
+                    
+                    <dd>02-6341-3315  |  평일 10:00 ~ 18:00 (주말공휴일 휴무) / 휴게시간 11:30 ~ 13:30</dd>
+                </dl>
+                <dl class="val-email">
+                    <dt>이메일</dt>
+                    <dd>sj.lee@snet-hrd.com</dd>
+                </dl>
+                
+                <dl class="val-zone">
+                    <dt><label for="footerZone">권역별 전문기관</label></dt>
+                    <dd>
+                        <select id="footerZone">
+                            <option value="SEOUL_GANGWON_IC" data-tel="02-6332-3003">서울·강원·인천권</option>
+                            <option value="GYEONGGI" data-tel="1600-6185">경기권</option>
+                            <option value="CHUNG_HONAM_JEJU" data-tel="02-782-8877">충청·호남·제주권</option>
+                            <option value="GYEONGSANG" data-tel="070-4322-3945">경상권</option>
+                        </select>
+                        
+                        <p id="footerZoneTel">02-6332-3003</p>
+                    </dd>
+                </dl>
+            </address>
+			<!--
+            <div class="f_side">
+                <em>법정의무교육, 똑똑하게 시작하세요</em>
+                <p>내가 들어야 할 법정의무교육, <br>
+                    직업군별로 한눈에 확인하세요!</p>
+                <a href="" class="bt-a-m po">수강신청하기 <i class="arr-right"></i></a>
+            </div>
+			-->
+        </div>
+    </div>
+    <div class="f_body">
+        <div class="inner">
+            <p>Copyright (C) 2026 디지털닥터. All rights reserved.</p>
+            <div class="ft_info">
+                <ul>
+                    
+                    <li class="f_import"><a href="/policy">개인정보처리방침</a></li>
+                    <li><a href="/terms">이용약관</a></li>
+                </ul>
+                <button type="button" class="topBtn" title="상단으로 이동합니다"></button>
+            </div>
+        </div>
+    </div>
+</footer>
+</body>
+</html>

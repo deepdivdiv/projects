@@ -9,7 +9,15 @@
 </head>
 <body>
 
-<div id="bg"><img id="bgArt" alt=""></div>
+<div id="bg"><img id="bgArt" alt=""><canvas id="bgWave"></canvas></div>
+<!-- 폴더 아이콘(app.js ICONS.folder)이 함께 쓰는 그라데이션. 색은 theme.css의 --fd… -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <clipPath id="fdClip"><circle cx="25" cy="17.5" r="13"/></clipPath>
+  <linearGradient id="fdBack" gradientUnits="userSpaceOnUse" x1="0" y1="7" x2="0" y2="41"><stop offset="0" style="stop-color:var(--fdA)"/><stop offset=".35" style="stop-color:var(--fdB)"/><stop offset="1" style="stop-color:var(--fdB);stop-opacity:.12"/></linearGradient>
+  <linearGradient id="fdDisc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc2e2"/><stop offset=".28" stop-color="#c9bcff"/><stop offset=".5" stop-color="#f6f8ff"/><stop offset=".72" stop-color="#a6dcff"/><stop offset="1" stop-color="#b6f5da"/></linearGradient>
+  <linearGradient id="fdFront" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="41"><stop offset="0" style="stop-color:var(--fdC);stop-opacity:var(--fdO1)"/><stop offset=".5" style="stop-color:var(--fdC);stop-opacity:var(--fdO2)"/><stop offset="1" style="stop-color:var(--fdC);stop-opacity:.1"/></linearGradient>
+  <linearGradient id="fdEdge" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="41"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".5" stop-color="#fff" stop-opacity=".4"/><stop offset="1" style="stop-color:var(--fdC);stop-opacity:.4"/></linearGradient>
+</defs></svg>
 
 <!-- 파일 탐색 화면 -->
 <section id="folders" class="screen">
@@ -18,42 +26,84 @@
     <h1 id="browseTitle" class="ellipsis"></h1>
     <span class="spacer"></span>
     <button id="btnSearch" class="icon" aria-label="검색"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m16.5 16.5 4.2 4.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
-    <button id="btnFavs" class="icon" aria-label="즐겨찾기"><svg viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" fill="currentColor"/></svg></button>
+    <button id="btnFavs" class="icon" aria-label="즐겨찾기"><svg viewBox="0 0 24 24"><path d="M12 4.2l2.35 4.76 5.25.77-3.8 3.7.9 5.23L12 16.2l-4.7 2.46.9-5.23-3.8-3.7 5.25-.77z" fill="currentColor" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg></button>
     <button id="btnSettings2" class="icon" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z" fill="currentColor"/></svg></button>
     <button id="btnResume" class="pill" hidden>이어듣기</button>
     <button id="btnConnect" class="pill" hidden>폴더 연결</button>
   </header>
   <div id="searchBar" class="searchBar" hidden>
-    <input id="searchInput" type="search" placeholder="곡, 앨범, 아티스트, 파일 이름" autocomplete="off" enterkeyhint="search">
+    <input id="searchInput" type="search" placeholder="트랙, 앨범, 아티스트, 파일 이름" autocomplete="off" enterkeyhint="search">
     <button id="searchClose" class="textBtn">취소</button>
   </div>
   <nav id="tabs" class="tabs" aria-label="보기"></nav>
+  <!-- 탭 내용. 좌우로 밀면 이 영역만 캐러셀처럼 움직인다. -->
+  <div id="pane" class="pane">
   <div id="folderHead">
     <nav id="crumbs" class="crumbs" aria-label="현재 경로"></nav>
     <div class="infoRow">
       <p id="browseInfo" class="info"></p>
       <button id="btnExportFolder" class="linkBtn" hidden>북마크 내보내기</button>
     </div>
+    <div id="folderProg" class="folderProg" hidden>
+      <div class="progLine"><span class="progBar"><i></i></span><span class="progTxt"></span></div>
+      <p id="folderLast" class="info ellipsis" hidden></p>
+    </div>
   </div>
   <ul id="browseList" class="list"></ul>
-  <p id="browseEmpty" class="empty" hidden>이 폴더에는 음악이 없습니다.</p>
+  <p id="browseEmpty" class="empty" hidden>이 폴더에는 트랙이 없습니다.</p>
   <div id="libBar" class="libBar" hidden>
     <span id="libCount" class="sub"></span>
-    <button id="libSort" class="pill"></button>
+    <div class="libBarRight"><div id="libView" class="viewSeg" role="group" aria-label="앨범 보기 방식" hidden><button data-v="grid" aria-label="격자 보기" title="격자 보기"><svg viewBox="0 0 24 24" width="18" height="18"><rect x="4" y="4" width="7" height="7" rx="1.6" fill="currentColor"/><rect x="13" y="4" width="7" height="7" rx="1.6" fill="currentColor"/><rect x="4" y="13" width="7" height="7" rx="1.6" fill="currentColor"/><rect x="13" y="13" width="7" height="7" rx="1.6" fill="currentColor"/></svg></button><button data-v="flow" aria-label="넘겨 보기" title="넘겨 보기"><svg viewBox="0 0 24 24" width="18" height="18"><rect x="7" y="5" width="10" height="14" rx="1.8" fill="currentColor"/><rect x="2" y="8" width="3.4" height="8" rx="1.2" fill="currentColor" opacity=".55"/><rect x="18.6" y="8" width="3.4" height="8" rx="1.2" fill="currentColor" opacity=".55"/></svg></button></div><button id="libSort" class="pill"></button></div>
   </div>
   <div id="libWrap" class="libWrap" hidden>
     <ul id="libList" class="list"></ul>
+    <div id="shelf" class="shelf" hidden>
+      <div id="shelfStage" class="shelfStage"><div id="shelfRow" class="shelfRow"></div><button id="shelfStar" class="shelfStar" aria-label="앨범 즐겨찾기"></button></div>
+      <div class="shelfInfo">
+        <div id="shelfName" class="shelfName"></div>
+        <div id="shelfSub" class="shelfSub ellipsis"></div>
+        <div class="shelfNav">
+          <button id="shelfPrev" class="shelfArrow" aria-label="이전 앨범"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <span id="shelfIdx" class="shelfIdx"></span>
+          <button id="shelfNext" class="shelfArrow" aria-label="다음 앨범"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+      </div>
+    </div>
     <div id="rail" class="rail" hidden></div>
     <div id="railHint" class="railHint" hidden></div>
   </div>
+  <div id="histWrap" class="histWrap" hidden>
+    <div class="calHead">
+      <button id="calPrev" class="icon" aria-label="이전 달"><svg viewBox="0 0 24 24"><path d="M15.5 4 7.5 12l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <h2 id="calTitle"></h2>
+      <button id="calNext" class="icon" aria-label="다음 달"><svg viewBox="0 0 24 24"><path d="m8.5 4 8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="calWeek" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+    <div id="calGrid" class="calGrid"></div>
+    <ul id="histList" class="list noRail"></ul>
+  </div>
   <div id="libEmpty" class="access" hidden>
     <p id="libEmptyText"></p>
-    <button id="btnLibAccess" class="cta" hidden>음악 접근 허용</button>
+    <button id="btnLibAccess" class="cta" hidden>오디오 접근 허용</button>
   </div>
   <div id="access" class="access" hidden>
     <h2 id="accessTitle">파일 접근 권한이 필요합니다</h2>
     <p id="accessText">폴더와 ZIP 파일을 그대로 보여 주려면 설정에서<br>'모든 파일 접근'을 허용해 주세요.</p>
     <button id="btnAccess" class="cta">권한 허용하러 가기</button>
+  </div>
+  </div>
+  <div id="pickBar" class="pickBar" hidden>
+    <button id="pickCancel" class="pill">취소</button>
+    <span id="pickCount" class="sub ellipsis"></span>
+    <button id="pickAll" class="pill">모두 선택</button>
+    <button id="pickGo" class="pill on">태그 편집</button>
+  </div>
+  <div id="plPickBar" class="pickBar" hidden>
+    <button id="plPickCancel" class="pill">취소</button>
+    <span id="plPickCount" class="sub ellipsis"></span>
+    <button id="plPickAll" class="pill">모두 선택</button>
+    <button id="plPickRename" class="pill" hidden>이름 바꾸기</button>
+    <button id="plPickDelete" class="pill danger">삭제</button>
   </div>
   <div id="mini" class="mini" hidden>
     <span id="miniBar" class="miniBar"></span>
@@ -69,9 +119,9 @@
 <section id="player" class="screen" hidden>
   <header class="bar icons">
     <button id="btnBack" class="icon" aria-label="뒤로가기"><svg viewBox="0 0 24 24"><path d="M15.5 4 7.5 12l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    <span class="spacer"></span>
+    <span class="spacer"><span id="dialFolder" class="ellipsis"></span></span>
     <button id="btnFiles" class="icon" aria-label="파일 리스트"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
-    <button id="btnMarks" class="icon" aria-label="북마크 리스트"><svg viewBox="0 0 24 24"><path d="M6 3.5h12v17l-6-4.2-6 4.2z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/></svg></button>
+    <button id="btnMarks" class="icon" aria-label="북마크 리스트"><svg viewBox="0 0 24 24"><rect x="3.5" y="3" width="14" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3h4.5v8.5l-2.25-1.6L12 11.5z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M7.5 15h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     <button id="btnSettings" class="icon" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z" fill="currentColor"/></svg></button>
   </header>
 
@@ -84,19 +134,52 @@
     <div id="folderTime" class="folderTime">00:00 / 00:00</div>
   </div>
 
-  <div class="artWrap"><div id="gestureHint" class="gestureHint" hidden></div><div class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5.5l11-2V16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="17.5" cy="16" r="2.5" fill="currentColor"/></svg><img id="art" alt="" hidden></div></div>
+  <div class="artWrap"><div id="gestureHint" class="gestureHint" hidden></div><div class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.9 2.4a1 1 0 0 1 2 0V19.3h-2zM3.3 19.3a4.8 3.4 0 1 1 9.6 0a4.8 3.4 0 1 1 -9.6 0zM11.5 1.9c.9 2.6 3.2 3.8 5.4 5.2c2.3 1.5 3.5 3.8 3.1 6.4c-.3 1.8-1.2 3.3-2.1 4.3c-.5.6-1.5.4-1.6-.4c0-.3.1-.6.3-.8c.8-1 1.3-2.3 1.1-3.5c-.4-2.1-2.4-3.6-5.2-3.8z" fill="currentColor"/></svg><img id="art" alt="" hidden><canvas id="grooves" width="760" height="760"></canvas><i id="discLight"></i><canvas id="sheen" width="760" height="760"></canvas></div><canvas id="carousel" aria-hidden="true"></canvas><svg class="tonearm" viewBox="0 0 100 100" aria-hidden="true">
+    <defs>
+      <linearGradient id="taEdge" x1="0" y1="4" x2="0" y2="77" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#17191c"/><stop offset=".5" stop-color="#2a2d31"/><stop offset="1" stop-color="#141619"/></linearGradient>
+      <linearGradient id="taBand" x1="94" y1="4" x2="76" y2="78" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#15171a" stop-opacity=".3"/><stop offset=".2" stop-color="#15171a" stop-opacity=".22"/><stop offset=".32" stop-color="#fff" stop-opacity=".22"/><stop offset=".46" stop-color="#15171a" stop-opacity=".04"/><stop offset=".62" stop-color="#15171a" stop-opacity=".26"/><stop offset=".76" stop-color="#fff" stop-opacity=".26"/><stop offset=".9" stop-color="#15171a" stop-opacity=".08"/><stop offset="1" stop-color="#15171a" stop-opacity=".4"/></linearGradient>
+      <linearGradient id="taRing" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6d7178"/><stop offset=".2" stop-color="#f6f7f8"/><stop offset=".42" stop-color="#c2c6cb"/><stop offset=".7" stop-color="#5a5e64"/><stop offset=".88" stop-color="#8f949a"/><stop offset="1" stop-color="#34373c"/></linearGradient>
+      <linearGradient id="taBase" x1=".15" y1=".05" x2=".85" y2=".95"><stop offset="0" style="stop-color:var(--tb-hi)"/><stop offset="1" style="stop-color:var(--tb-lo)"/></linearGradient>
+      <linearGradient id="taRim" x1=".15" y1=".05" x2=".85" y2=".95"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".5" stop-color="#fff" stop-opacity=".15"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>
+      <radialGradient id="taCap" cx=".36" cy=".3" r=".78"><stop offset="0" style="stop-color:var(--tw-hi)"/><stop offset=".5" style="stop-color:var(--tw-mid)"/><stop offset="1" style="stop-color:var(--tw-lo)"/></radialGradient>
+      <linearGradient id="taShell" x1="0" y1=".3" x2="1" y2=".7"><stop offset="0" style="stop-color:var(--tw-hi)"/><stop offset=".55" style="stop-color:var(--tw-mid)"/><stop offset="1" style="stop-color:var(--tw-lo)"/></linearGradient>
+      <filter id="taDrop" x="-40%" y="-20%" width="180%" height="150%"><feDropShadow dx=".5" dy=".7" stdDeviation=".45" flood-color="#000" flood-opacity=".4"/><feDropShadow dx="1.3" dy="2" stdDeviation="1.7" flood-color="#000" flood-opacity=".34"/></filter>
+      <filter id="taSoft" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx=".5" dy="1" stdDeviation="1.1" flood-color="#000" flood-opacity=".36"/></filter>
+    </defs>
+    <g filter="url(#taSoft)"><circle cx="90" cy="11" r="7.2" fill="url(#taBase)"/></g>
+    <circle cx="90" cy="11" r="7.05" fill="none" stroke="url(#taRim)" stroke-width=".3"/>
+    <circle cx="90" cy="11" r="5.2" fill="none" stroke="#000" stroke-opacity=".1" stroke-width=".25"/>
+    <g class="armSwing">
+      <g filter="url(#taDrop)">
+        <g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M91.7 4.2 L86.3 30 C84 41 85.2 47 83.7 55 C82.2 63 79.6 70.5 74.2 75.8" transform="translate(0 0)" stroke="url(#taEdge)" stroke-width="2.2"/><path d="M91.7 4.2 L86.3 30 C84 41 85.2 47 83.7 55 C82.2 63 79.6 70.5 74.2 75.8" transform="translate(-0.02 -0.01)" stroke="#33363b" stroke-width="1.92"/><path d="M91.7 4.2 L86.3 30 C84 41 85.2 47 83.7 55 C82.2 63 79.6 70.5 74.2 75.8" transform="translate(-0.05 -0.03)" stroke="#4d5157" stroke-width="1.7"/><path d="M91.7 4.2 L86.3 30 C84 41 85.2 47 83.7 55 C82.2 63 79.6 70.5 74.2 75.8" transform="translate(-0.09 -0.05)" stroke="#6b7076" stroke-width="1.48"/><path d="M91.7 4.2 L86.3 30 C84 41 85.2 47 83.7 55 C82.2 63 79.6 70.5 74.2 75.8" transform="translate(-0.13 -0.07)" stroke="#8a8f95" stroke-width="1.26"/><path d="M91.7 4.2 L86.3 30 C84 41 85.2 47 83.7 55 C82.2 63 79.6 70.5 74.2 75.8" transform="translate(-0.17 -0.1)" stroke="#a9adb3" stroke-width="1.04"/><path d="M91.7 4.2 L86.3 30 C84 41 85.2 47 83.7 55 C82.2 63 79.6 70.5 74.2 75.8" transform="translate(-0.21 -0.12)" stroke="#c6c9ce" stroke-width="0.82"/><path d="M91.7 4.2 L86.3 30 C84 41 85.2 47 83.7 55 C82.2 63 79.6 70.5 74.2 75.8" transform="translate(-0.25 -0.14)" stroke="#e3e5e8" stroke-width="0.58"/><path d="M91.7 4.2 L86.3 30 C84 41 85.2 47 83.7 55 C82.2 63 79.6 70.5 74.2 75.8" transform="translate(-0.28 -0.16)" stroke="#fff" stroke-width="0.32"/><path d="M91.7 4.2 L86.3 30 C84 41 85.2 47 83.7 55 C82.2 63 79.6 70.5 74.2 75.8" transform="translate(0.4 0.23)" stroke="#2b2e33" stroke-width="0.34" opacity="0.6"/><path d="M91.7 4.2 L86.3 30 C84 41 85.2 47 83.7 55 C82.2 63 79.6 70.5 74.2 75.8" transform="translate(0.68 0.39)" stroke="#c9cdd2" stroke-width="0.2" opacity="0.75"/><path d="M91.7 4.2 L86.3 30 C84 41 85.2 47 83.7 55 C82.2 63 79.6 70.5 74.2 75.8" transform="translate(0 0)" stroke="url(#taBand)" stroke-width="2"/></g>
+        <g transform="translate(74.2 75.8) rotate(45.5)">
+          <path d="M2.8 7.4h2.5q.9 0 .9 .9v2.1" fill="none" stroke="#54585e" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.8 7.25h2.5q.75 0 .75 .9v2.1" fill="none" stroke="#e4e7ea" stroke-width=".55" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="-1.45" y="-.9" width="2.9" height="1.25" rx=".3" fill="url(#taRing)"/><rect x="-1.15" y=".3" width="2.3" height=".5" fill="#2c2f33"/><rect x="-1.45" y=".7" width="2.9" height="1.1" rx=".3" fill="url(#taRing)"/><rect x="-1.15" y="1.7" width="2.3" height=".8" fill="#3a3d42"/>
+          <rect x="-2.95" y="2.5" width="6.5" height="10.9" rx="1.35" style="fill:var(--tw-side)"/>
+          <rect x="-3.25" y="2.2" width="6.5" height="10.9" rx="1.35" fill="url(#taShell)"/>
+          <rect x="-3.1" y="2.35" width="6.2" height="10.6" rx="1.2" fill="none" stroke="url(#taRim)" stroke-width=".28"/>
+        </g>
+      </g>
+      <g filter="url(#taSoft)"><circle cx="90" cy="11" r="3.75" fill="url(#taCap)"/></g>
+      <circle cx="90" cy="11" r="3.6" fill="none" stroke="url(#taRim)" stroke-width=".28"/>
+    </g>
+  </svg></div>
 
+  <button id="dialQuote" aria-label="북마크 리스트" hidden><b></b><span></span></button>
   <div class="titleRow">
     <div class="titleText">
       <div id="trackTitle"></div>
       <div id="trackAlbum" class="sub ellipsis"></div>
     </div>
     <button id="btnInfo" class="round" aria-label="자세히 보기"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.3" fill="currentColor"/></svg></button>
-    <button id="btnAddMark" class="round" aria-label="북마크 추가"><svg viewBox="0 0 24 24"><path d="M6 3.5h12v17l-6-4.2-6 4.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 7.5v5M9.5 10h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button id="btnAddMark" class="round" aria-label="북마크 추가"><svg viewBox="0 0 24 24"><path d="M13 4H7.5A1.5 1.5 0 0 0 6 5.5v14.6a.6.6 0 0 0 .95.5L12 17l5.05 3.6a.6.6 0 0 0 .95-.5V11" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M18 2.5v6M15 5.5h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
   </div>
 
+  <!-- 다이얼 테마에서는 이 묶음이 둥근 다이얼이 된다. 다른 테마에서는 묶음이 없는 것과 같다(display: contents) -->
+  <div class="deck">
+  <div id="dial"><canvas id="dialRing"></canvas><canvas id="dialKnob" width="720" height="720"></canvas><span id="dialNo"></span></div>
   <input id="trackSeek" class="seek" type="range" min="0" max="1000" value="0" aria-label="현재 파일 위치">
-  <div class="times"><span id="timeCur">00:00</span><span id="timeDur">00:00</span></div>
+  <div class="times"><span id="timeCur">00:00</span><button id="timeDur" class="timeDur" aria-label="전체 길이와 남은 시간 바꾸기">00:00</button></div>
 
   <div class="controls">
     <button id="btnPrev" class="ctl" aria-label="이전 트랙"><svg viewBox="0 0 24 24"><path d="M5 4h2.6v16H5zM20 4v16L8.6 12z" fill="currentColor"/></svg></button>
@@ -105,9 +188,11 @@
     <button id="btnFwd10" class="ctl seek10" aria-label="앞으로 건너뛰기"><svg viewBox="0 0 24 24"><path d="M12 5V1.5L17 6l-5 4.5V7a6.5 6.5 0 1 0 6.5 6.5h2A8.5 8.5 0 1 1 12 5z" fill="currentColor"/></svg><b>10</b></button>
     <button id="btnNext" class="ctl" aria-label="다음 트랙"><svg viewBox="0 0 24 24"><path d="M16.4 4H19v16h-2.6zM4 4v16l11.4-8z" fill="currentColor"/></svg></button>
   </div>
+  </div>
 
   <div class="extras">
     <button id="btnSpeed" class="pill" aria-label="재생 속도">1x</button>
+    <button id="btnRepeat" class="pill" aria-label="반복 모드"><svg viewBox="0 0 24 24"><path id="repeatIcon" d="" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="repeatLabel">순서대로</span></button>
     <button id="btnSleep" class="pill" aria-label="취침 예약"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z" fill="currentColor"/></svg><span id="sleepLabel">취침</span></button>
   </div>
 </section>
@@ -121,6 +206,22 @@
   <div class="setScroll">
     <h2 class="sec">색상 테마</h2>
     <div class="panel"><div id="themeChips" class="chips"></div></div>
+
+    <h2 class="sec">디자인 테마</h2>
+    <div class="panel"><div id="artShapeChips" class="chips"></div></div>
+
+    <div class="secRow">
+      <h2 class="sec">앨범아트 숨기기</h2>
+      <button id="artHideToggle" class="switch" role="switch" aria-label="앨범아트 숨기기"><i></i></button>
+    </div>
+    <div class="panel"><p class="setNote first">재생 화면과 목록, 알림과 잠금화면, 위젯의 앨범아트를 흐리게 가립니다. 기본은 가운데 음표 둘레에 트랙 소리에 맞춘 물결이 퍼지고, LP는 크림색 라벨의 검은 레코드로 보입니다.</p></div>
+
+    <h2 class="sec">앨범아트가 없을 때</h2>
+    <div class="panel"><div id="noArtChips" class="chips"></div><p class="setNote">앨범아트가 없는 트랙의 재생 화면과 목록에 보여 줄 그림입니다.</p></div>
+    <input id="noArtFile" type="file" accept="image/*" hidden>
+
+    <h2 id="widgetSec" class="sec" hidden>홈 화면 위젯</h2>
+    <div id="widgetPanel" class="panel" hidden><div id="widgetChips" class="chips"></div><p class="setNote">누르면 홈 화면에 놓습니다. LP는 재생하면 판이 돌고, 스노우볼은 유리구슬 속에 눈이 내립니다. LP, 스노우볼, 다이얼은 가운데를 누르면 재생·정지합니다. 색은 위의 색상 테마를 따릅니다.</p></div>
 
     <h2 class="sec">건너뛰기 시간</h2>
     <div class="panel">
@@ -148,12 +249,27 @@
       <p class="setNote">백업 파일이나 내보낸 텍스트 파일을 다시 가져올 수 있습니다. 같은 북마크는 중복으로 추가되지 않습니다.</p>
     </div>
 
+    <h2 class="sec">재생 기록</h2>
+    <div class="panel">
+      <button id="btnClearLog" class="linkRow danger">재생 기록 모두 지우기</button>
+      <p class="setNote">라이브러리 &gt; 기록의 달력과 월말 정산이 비워집니다. 하루나 트랙 하나만 지우려면 기록 탭에서 날짜를 눌러 주세요.</p>
+    </div>
+
     <div class="secRow">
       <h2 class="sec">터치 동작</h2>
       <button id="gestureToggle" class="switch" role="switch" aria-label="터치 동작 사용"><i></i></button>
     </div>
     <div class="panel">
-      <p class="setNote first">썸네일 한 번 터치: 재생/정지<br>썸네일 왼쪽/오른쪽 두 번 터치: 뒤로/앞으로 건너뛰기<br>재생 화면 좌우로 밀기: 이전/다음 곡<br>재생 화면 아래로 밀기: 목록, 위로 밀기: 파일 리스트<br>목록 화면 오른쪽으로 밀기: 뒤로 가기<br>북마크 왼쪽으로 밀기: 삭제<br>배속 버튼 좌우로 밀기: 속도 변경<br>아래쪽 창 아래로 밀기: 닫기</p>
+      <p class="setNote first">썸네일 한 번 터치: 재생/정지<br>썸네일 왼쪽/오른쪽 두 번 터치: 뒤로/앞으로 건너뛰기<br>재생 화면 좌우로 밀기: 이전/다음 트랙<br>재생 화면 아래로 밀기: 목록, 위로 밀기: 파일 리스트<br>목록 화면 좌우로 밀기: 탭 이동 (재생목록 다음은 다시 기록)<br>하위 폴더에서 오른쪽으로 밀기: 상위 폴더<br>기록 달력 위에서 좌우로 밀기: 이전/다음 달<br>북마크 왼쪽으로 밀기: 삭제<br>배속 버튼 좌우로 밀기: 0.05배씩 속도 변경<br>아래쪽 창 아래로 밀기: 닫기</p>
+      <p class="setNote">스위치와 상관없이 항상 쓸 수 있는 동작<br>배속 버튼 한 번 터치: 재생 속도 조절 창 (슬라이더·−/+·1.0x/1.5x/2.0x)<br>목록 맨 위에서 아래로 당기기: 새로고침 (태그를 고친 뒤 바로 반영)<br>재생목록의 ⠿ 끌기: 순서 바꾸기<br>긴 목록 오른쪽 스크롤바 끌기: 빠르게 넘기기<br>재생목록 꾹 누르기: 여러 개 골라서 삭제<br>앨범아트 오른쪽 아래 별: 앨범 즐겨찾기</p>
+      <p id="gestureManage" class="setNote" hidden>파일·폴더 길게 누르기: 태그 편집·이름 바꾸기·삭제 메뉴<br>폴더 길게 누르기 &gt; 폴더 안 트랙 태그 편집: 여러 트랙 한꺼번에 편집 (앨범아트가 트랙마다 다르면 반씩 나눠 표시)<br>폴더 길게 누르기 &gt; 여러 폴더 골라서 태그 편집: 폴더 여러 개를 골라 한꺼번에 편집<br>자세히 보기(ⓘ)에서 태그 영역이나 연필 버튼 터치: 이 트랙만 / 폴더 전체 수정 선택</p>
+    </div>
+
+    <h2 class="sec">전체 내보내기</h2>
+    <div class="panel">
+      <button id="btnFullExport" class="linkRow">전체 내보내기 (Download)</button>
+      <button id="btnFullImport" class="linkRow">전체 들여오기</button>
+      <p class="setNote">재생 기록(달력·월말 정산), 이어 듣기 위치와 들은 만큼, 북마크, 재생목록, 설정을 파일 하나로 저장합니다. 다른 앱 설치본이나 새 폰으로 옮길 때 씁니다. 들여오면 재생 기록과 북마크는 지금 것에 합치고, 설정과 재생목록은 파일 것으로 바뀝니다.</p>
     </div>
 
     <h2 class="sec">앱 정보</h2>
@@ -171,16 +287,23 @@
     <button id="btnSheetClose" class="icon" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M15.5 4 7.5 12l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <h1 id="sheetTitle"></h1>
     <span class="spacer"></span>
+    <button id="btnCollMarks" class="icon" aria-label="이 재생목록의 북마크" hidden><svg viewBox="0 0 24 24"><rect x="3.5" y="3" width="14" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3h4.5v8.5l-2.25-1.6L12 11.5z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M7.5 15h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button id="btnCollMenu" class="icon" aria-label="재생목록 메뉴" hidden></button>
+    <button id="btnAddAll" class="icon" aria-label="전체를 재생목록에 추가" hidden><svg viewBox="0 0 24 24"><path d="M3 5h11M3 10h11M3 15h6M17.5 11v8M13.5 15h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     <button id="btnPlayAll" class="pill" hidden>이어듣기</button>
     <button id="btnImportSheet" class="pill" hidden>들여오기</button>
     <button id="btnExport" class="pill" hidden>내보내기</button>
   </header>
   <p id="sheetPath" class="pathLine ellipsis"></p>
-  <ul id="sheetList" class="list"></ul>
+  <div class="scrollWrap">
+    <ul id="sheetList" class="list"></ul>
+    <div id="sheetScroll" class="fastScroll" hidden><i></i></div>
+  </div>
   <p id="sheetEmpty" class="empty" hidden></p>
 </section>
 
 <div id="toast" class="toast" hidden></div>
+<div id="ptr" class="ptr" hidden aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 3.5v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 
 <!-- 파일 자세히 보기 -->
 <div id="info" class="dim bottom" hidden>
@@ -193,12 +316,39 @@
       </div>
       <button id="infoClose" class="act" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     </div>
+    <!-- 제목 줄이 좁아지지 않게 버튼은 아래 줄에 따로 둔다. -->
+    <div class="infoTools">
+      <button id="infoAddPl" class="toolBtn"><svg viewBox="0 0 24 24"><path d="M3 5h11M3 10h11M3 15h6M17.5 11v8M13.5 15h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>재생목록에 추가</button>
+      <button id="infoEdit" class="toolBtn" hidden><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 7l3 3" stroke="currentColor" stroke-width="2"/></svg>태그 편집</button>
+    </div>
     <div class="infoBody">
-      <h3>태그</h3>
-      <dl id="infoTags"></dl>
-      <p id="infoEmpty" class="infoNote" hidden>입력된 태그가 없습니다.</p>
+      <div id="infoTagsBox">
+        <h3>태그<span class="editHint">눌러서 수정</span></h3>
+        <dl id="infoTags"></dl>
+        <p id="infoEmpty" class="infoNote" hidden>입력된 태그가 없습니다.</p>
+      </div>
       <h3>파일 정보</h3>
       <dl id="infoTech"></dl>
+    </div>
+  </div>
+</div>
+
+<!-- 재생목록에 트랙 찾아 넣기 -->
+<div id="pickMenu" class="dim bottom" hidden>
+  <div class="infoPanel pickPanel" role="dialog" aria-label="트랙 추가">
+    <div class="infoHead">
+      <div class="text"><div class="name">트랙 추가</div><div id="pickSub" class="sub ellipsis"></div></div>
+      <button id="pickClose" class="act" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="searchBar"><input id="pickInput" type="search" placeholder="트랙, 앨범, 아티스트, 파일 이름" autocomplete="off" enterkeyhint="search"></div>
+    <div class="scrollWrap">
+      <ul id="pickList" class="list noRail"></ul>
+      <div id="pickScroll" class="fastScroll" hidden><i></i></div>
+    </div>
+    <div class="pickBar pickAddBar">
+      <button id="pickSelAll" class="pill">모두 선택</button>
+      <span id="pickSelCount" class="sub ellipsis"></span>
+      <button id="pickAdd" class="pill on" disabled>추가</button>
     </div>
   </div>
 </div>
@@ -230,7 +380,96 @@
   </div>
 </div>
 
+<!-- 재생 속도 -->
+<div id="speedMenu" class="dim bottom" hidden>
+  <div class="infoPanel" role="dialog" aria-label="재생 속도">
+    <div class="infoHead">
+      <div class="text"><div class="name">재생 속도: <span id="speedValue">1x</span></div></div>
+      <button id="speedClose" class="act" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </div>
+    <input id="speedSlider" class="seek speedSlider" type="range" min="0.5" max="2" step="0.05" value="1" aria-label="재생 속도">
+    <div class="speedRow">
+      <button id="speedDown" class="speedStep" aria-label="0.05 느리게"><svg viewBox="0 0 24 24"><path d="M6 12h12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+      <div id="speedPresets" class="speedPresets"></div>
+      <button id="speedUp" class="speedStep" aria-label="0.05 빠르게"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    </div>
+  </div>
+</div>
+
+<!-- 파일·폴더 길게 누르기 메뉴 -->
+<div id="itemMenu" class="dim bottom" hidden>
+  <div class="infoPanel" role="dialog" aria-label="파일 메뉴">
+    <div class="infoHead">
+      <span id="itemMenuTile" class="tile"></span>
+      <div class="text"><div id="itemMenuTitle" class="name"></div><div id="itemMenuSub" class="sub ellipsis"></div></div>
+      <button id="itemMenuClose" class="act" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </div>
+    <div id="itemMenuList" class="menuList"></div>
+  </div>
+</div>
+
+<!-- 태그 편집 -->
+<div id="tagEditor" class="dim bottom" hidden>
+  <form id="tagForm" class="infoPanel" role="dialog" aria-label="태그 편집" autocomplete="off">
+    <div class="infoHead">
+      <div class="text"><div id="tagTitle" class="name">태그 편집</div><div id="tagSub" class="sub ellipsis"></div></div>
+      <button type="button" id="tagClose" class="act" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="infoBody tagBody">
+      <div class="tagArt">
+        <div id="tagArtBox" class="tagArtBox"></div>
+        <div class="tagArtActions">
+          <button type="button" id="tagArtPick" class="cta ghost">앨범아트 넣기</button>
+          <button type="button" id="tagArtRemove" class="cta ghost">앨범아트 지우기</button>
+          <p id="tagArtNote" class="infoNote"></p>
+        </div>
+        <input id="tagArtFile" type="file" accept="image/*" hidden>
+      </div>
+      <div id="tagFields" class="tagFields"></div>
+      <div id="tagBatch" class="tagBatch" hidden>
+        <label class="check"><input type="checkbox" id="tagNumber"> <span id="tagNumberText">트랙 번호를 파일 순서대로 매기기 (1/N, 2/N…)</span></label>
+        <label class="check"><input type="checkbox" id="tagFromName"> 제목을 파일 이름으로 채우기</label>
+      </div>
+      <p id="tagError" class="error" hidden></p>
+    </div>
+    <div class="exportActions tagActions">
+      <button type="button" id="tagCancel" class="cta ghost">취소</button>
+      <button type="submit" id="tagSave" class="cta">저장</button>
+    </div>
+  </form>
+</div>
+
+<!-- 이름 바꾸기 -->
+<div id="nameDialog" class="dim" hidden>
+  <form id="nameForm" class="dialog" autocomplete="off">
+    <h2 id="nameTitle">이름 바꾸기</h2>
+    <p id="nameFrom" class="ellipsis sub"></p>
+    <label><span id="nameLabel">새 이름</span>
+      <input id="nameInput" autocomplete="off" spellcheck="false">
+    </label>
+    <p id="nameError" class="error" hidden></p>
+    <div class="actions">
+      <button type="button" id="nameCancel">취소</button>
+      <button type="submit" id="nameOk" class="primary">바꾸기</button>
+    </div>
+  </form>
+</div>
+
 <!-- 이미지 발췌 -->
+<div id="recapMenu" class="dim bottom" hidden>
+  <div class="infoPanel" role="dialog" aria-label="정산 이미지" id="recapPanel">
+    <div class="infoHead">
+      <div class="text"><div class="name" id="recapTitle">월말 정산 이미지</div></div>
+      <button id="recapClose" class="act" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="recapScroll"><canvas id="recapCanvas" width="1080" height="1920"></canvas></div>
+    <div class="exportActions">
+      <button id="recapSave" class="cta">저장하기</button>
+      <button id="recapShare" class="cta ghost">공유하기</button>
+    </div>
+  </div>
+</div>
+
 <div id="excerptMenu" class="dim bottom" hidden>
   <div class="infoPanel" role="dialog" aria-label="이미지로 내보내기">
     <div class="infoHead">
@@ -238,12 +477,37 @@
       <button id="excerptClose" class="act" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     </div>
     <canvas id="excerptCanvas" width="1080" height="1080"></canvas>
-    <div class="excerptOption"><span>글꼴</span><div id="excerptFonts" class="chips"></div></div>
+    <div class="excerptOption"><span>글꼴</span><div class="fontPickWrap"><select id="excerptFont" class="fontPick" aria-label="메모 글꼴"></select></div></div>
+    <div class="excerptOption"><span>정렬</span><div id="excerptAligns" class="chips"></div></div>
+    <div class="excerptOption"><span>크기</span><div id="excerptSize" class="stepper"><button aria-label="글자 크기 줄이기"><svg viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><b aria-live="polite"></b><button aria-label="글자 크기 키우기"><svg viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><span class="gap">굵기</span><div id="excerptWeight" class="stepper"><button aria-label="굵기 줄이기"><svg viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><b aria-live="polite"></b><button aria-label="굵기 키우기"><svg viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div>
     <div class="excerptOption"><span>배경</span><div id="excerptBgs" class="chips"></div></div>
     <input id="excerptFile" type="file" accept="image/*" hidden>
     <div class="exportActions">
       <button id="excerptSave" class="cta">저장하기</button>
       <button id="excerptShare" class="cta ghost">공유하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 북마크 여러 개를 이미지로: 폴더마다 1부, 2부… 한 장씩, 길이는 내용만큼 -->
+<div id="guideMenu" class="dim bottom" hidden>
+  <div class="infoPanel" role="dialog" aria-label="북마크 이미지로 내보내기">
+    <div class="infoHead">
+      <div class="text">
+        <div class="name">이미지로 내보내기</div>
+        <div id="guideCount" class="sub"></div>
+      </div>
+      <button id="guideClose" class="act" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </div>
+    <input id="guideTitle" class="guideTitle" type="text" maxlength="60" placeholder="제목을 입력하세요" enterkeyhint="done" autocomplete="off">
+    <div id="guidePages" class="chips scroll guidePages"></div>
+    <div id="guideView" class="guideView"><div class="guideStage"><canvas id="guideCanvas" width="1080" height="1080"></canvas><div id="guideEdits"></div></div></div>
+    <div class="excerptOption guideOpt"><span>배경</span><div id="guideBgs" class="chips"></div></div>
+    <div id="guideColors" class="guideColors"></div>
+    <input id="guideFile" type="file" accept="image/*" hidden>
+    <div class="exportActions">
+      <button id="guideSave" class="cta">저장하기</button>
+      <button id="guideShare" class="cta ghost">공유하기</button>
     </div>
   </div>
 </div>
@@ -271,9 +535,11 @@
     </div>
     <div id="exportScopes" class="chips"></div>
     <pre id="exportPreview"></pre>
+    <!-- 이미지(트랙 가이드)가 주된 내보내기. 텍스트는 아래 한 줄에 둘. -->
+    <button id="exportImage" class="cta exportMain">이미지로 내보내기</button>
     <div class="exportActions">
-      <button id="exportSave" class="cta">파일로 저장</button>
-      <button id="exportShare" class="cta ghost">공유하기</button>
+      <button id="exportSave" class="cta ghost">텍스트 저장</button>
+      <button id="exportShare" class="cta ghost">텍스트 공유</button>
     </div>
   </div>
 </div>
@@ -286,12 +552,19 @@
     <h2 id="dialogTitle">북마크 추가</h2>
     <p id="dialogFile" class="ellipsis sub"></p>
     <label>위치 (분:초)
-      <input id="markTime" inputmode="numeric" placeholder="00:00" autocomplete="off">
+      <input id="markTime" inputmode="decimal" placeholder="00:00.0" autocomplete="off">
     </label>
+    <div id="markSteps" class="markSteps">
+      <button type="button" data-step="-1000" aria-label="1초 앞으로 당기기">−1초</button>
+      <button type="button" data-step="-100" aria-label="0.1초 앞으로 당기기">−0.1</button>
+      <button type="button" id="markListen" aria-label="이 위치부터 들어 보기"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>듣기</button>
+      <button type="button" data-step="100" aria-label="0.1초 뒤로 늦추기">+0.1</button>
+      <button type="button" data-step="1000" aria-label="1초 뒤로 늦추기">+1초</button>
+    </div>
     <label>메모
       <textarea id="markMemo" rows="3" placeholder="메모를 입력하세요"></textarea>
     </label>
-    <p id="markError" class="error" hidden>시간은 00:00 형식으로 파일 길이 안에서 입력해 주세요.</p>
+    <p id="markError" class="error" hidden>시간은 00:00 또는 00:00.0 형식으로 파일 길이 안에서 입력해 주세요.</p>
     <div class="actions">
       <button type="button" id="markCancel">취소</button>
       <button type="submit" class="primary">저장</button>
@@ -302,6 +575,10 @@
 <script src="licenses.js"></script>
 <script src="gestures.js"></script>
 <script src="libutil.js"></script>
+<script src="playlog.js"></script>
+<script src="gif.js"></script>
+<script src="dial.js"></script>
+<script src="carousel.js"></script>
 <script src="bridge.js"></script>
 <script src="app.js"></script>
 </body>

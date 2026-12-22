@@ -1,0 +1,167 @@
+@charset "UTF-8";
+@use '../utils' as set;
+
+// 시리즈 목록 — 교육 여러 개를 순서대로 묶어 보여 주는 화면
+//
+// 헤더·골격(LNB·현재 위치·제목), 소제목(.bd_tit), 라벨·진행률·버튼·폼, 빈 화면(.emptyBox), 모달·토스트는 공통 규칙이다.
+// 여기에는 이 화면에만 있는 배치를 둔다.
+//   1) .sr_now    듣던 시리즈 한 줄
+//   2) .sr_item   시리즈 묶음 — 위쪽에 겹친 종이(::before, ::after)로 여러 과정의 묶음임을 나타낸다
+//   3) .sr_track  묶음 안의 과정 순서 — 선이 곧 진행 표시다(수료한 과정까지 파랑)
+// 본문 반응형은 본문 폭(container query) 기준이다.
+
+@mixin focus-ring {
+    &:focus-visible { outline: .2rem solid set.$mCol-60; outline-offset: .2rem; }
+}
+
+.sec_cont:has(> .sr_wrap) {
+    min-width: 0;
+    .sec_tit p { margin-top: .8rem; font-size: set.$ft-bd-l; color: set.$gray-80; }
+}
+.sr_wrap {
+    container-type: inline-size;
+    container-name: srWrap;
+    display: flex; flex-direction: column; gap: 5.2rem;
+    [class^="lb-"] { width: fit-content; flex-shrink: 0; font-weight: set.$fw-b; }
+
+
+    /* 1) 듣던 시리즈 */
+    .sr_now {
+        display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4rem; align-items: center;
+        padding: 2.4rem 2.8rem; background: set.$mCol-5; border-radius: 1.2rem;
+        &[hidden] { display: none; }
+        > div:first-child {
+            p { font-size: set.$ft-bd-s; color: set.$gray-80; }
+            strong { display: block; margin-top: .2rem; font-size: set.$ft-tt-s; font-weight: set.$fw-b; color: set.$gray-100; word-break: keep-all; }
+        }
+        .pg-s dd { font-weight: 700; color: set.$mCol-60; white-space: nowrap; }
+        progress { display: block; background: set.$mCol-20; &::-webkit-progress-bar { background: set.$mCol-20; } }
+        .bt-a-m { padding-inline: 2rem; }
+    }
+
+
+    /* 2) 시리즈 묶음 */
+    .sr_area .bd_tit { padding-bottom: 2.8rem; flex-wrap: wrap; gap: 1.2rem 2rem; align-items: center; }
+    .sr_count { margin: 0; font-size: set.$ft-bd-l; color: set.$gray-100; b { margin-left: .4rem; font-weight: 700; color: set.$mCol-60; } }
+    .sr_util {
+        display: flex; gap: .8rem;
+        select { flex: 0 0 13.6rem; }
+        input { width: 22rem; }
+    }
+    .sr_list { display: flex; flex-direction: column; gap: 4rem; }
+    .sr_item {
+        position: relative;
+        border: .1rem solid set.$gray-20; border-radius: 1.2rem; background: set.$gray-0;
+        transition: border-color set.$aniSet;
+        &[hidden] { display: none; }
+        // 뒤에 겹친 두 장
+        &::before, &::after {
+            content: "";
+            position: absolute; height: .8rem; border: .1rem solid set.$gray-20; border-bottom: none;
+            border-radius: 1.2rem 1.2rem 0 0; background: set.$gray-5;
+            transition: border-color set.$aniSet;
+        }
+        &::before { left: 1.6rem; right: 1.6rem; top: -.9rem; }
+        &::after { left: 3.2rem; right: 3.2rem; top: -1.7rem; }
+        &:hover { &, &::before, &::after { border-color: set.$mCol-30; } }
+    }
+    .sr_head {
+        display: grid; grid-template-columns: 8.8rem minmax(0, 1fr) auto auto; gap: 2.4rem; align-items: center;
+        padding: 2.8rem;
+        .ico {
+            display: flex; align-items: center; justify-content: center;
+            width: 8.8rem; aspect-ratio: 1/1; border-radius: .8rem; background: set.$mCol-5;
+            img { width: 4.4rem; height: 4.4rem; object-fit: contain; }
+        }
+        .cate { display: flex; align-items: center; gap: .8rem; font-size: set.$ft-bd-s; font-weight: set.$fw-b; color: set.$mCol-60; }
+        h3 {
+            margin-top: .4rem; font-family: set.$ft-point; font-size: set.$ft-tt-m; font-weight: 600; color: set.$gray-100;
+            line-height: 1.35; letter-spacing: -.05rem; word-break: keep-all;
+        }
+        .desc { margin-top: .4rem; font-size: set.$ft-bd-m; color: set.$gray-80; word-break: keep-all; }
+        .sum {
+            padding-right: .8rem; font-size: set.$ft-bd-m; color: set.$gray-80; text-align: right; white-space: nowrap; line-height: 1.6;
+            b { display: block; font-size: set.$ft-bd-l; font-weight: set.$fw-b; color: set.$gray-100; }
+        }
+    }
+    .sr_btn {
+        display: flex; gap: .8rem;
+        [data-act] { width: 15rem; height: 4rem; }
+        .like {
+            width: 4rem; aspect-ratio: 1/1; border: .1rem solid set.$gray-20; border-radius: .2rem;
+            background: set.icon(ico-heart-line, set.$gray-80) no-repeat center center / 2rem;
+            transition: border-color set.$aniSet;
+            &:hover { border-color: set.$mCol-60; }
+            &[aria-pressed="true"] { background-image: set.icon(ico-heart-fill, set.$mCol-60); }
+            @include focus-ring;
+        }
+    }
+
+
+    /* 3) 과정 순서 */
+    .sr_track {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); counter-reset: step;
+        margin: 0 2.8rem; padding: 2.4rem 0 2.8rem; border-top: .1rem solid set.$gray-20;
+        li { position: relative; counter-increment: step; }
+        // 다음 과정으로 이어지는 선
+        li:not(:last-child)::before {
+            content: "";
+            position: absolute; left: 3.6rem; right: .8rem; top: 1.3rem; height: .2rem; background: set.$gray-20;
+        }
+        li[data-state="done"]::before { background: set.$mCol-60; }
+        a {
+            display: block; padding-right: 2rem; border-radius: .4rem;
+            &:hover strong { color: set.$mCol-60; }
+            @include focus-ring;
+        }
+        i {
+            display: flex; align-items: center; justify-content: center;
+            width: 2.8rem; aspect-ratio: 1/1; border-radius: 100rem; border: .1rem solid set.$gray-30; background: set.$gray-0;
+            font-size: set.$ft-bd-s; font-weight: 700; color: set.$gray-80;
+            &::before { content: counter(step); }
+        }
+        strong { display: block; margin-top: 1.2rem; font-size: set.$ft-bd-m; font-weight: set.$fw-b; color: set.$gray-100; line-height: 1.45; word-break: keep-all; transition: color set.$aniSet; }
+        span { display: block; margin-top: .4rem; font-size: set.$ft-bd-s; color: set.$gray-70; em { margin-left: .6rem; font-weight: set.$fw-b; color: set.$mCol-60; } }
+        [data-state="wait"] i { border-color: set.$mCol-60; color: set.$mCol-60; }
+        [data-state="ing"] i { border-color: set.$mCol-60; background: set.$mCol-60; color: set.$gray-0; }
+        [data-state="done"] i { border: none; background: set.icon(ico-comple, set.$mCol-60) no-repeat center center / contain; &::before { content: none; } }
+    }
+    .emptyBox { min-height: 24rem; p { font-size: set.$ft-tt-m; } .sr_reset { margin-top: 1.6rem; } &[hidden] { display: none; } }
+
+
+    @container srWrap (max-width: 900px) {
+        .sr_head {
+            grid-template-columns: 7.2rem minmax(0, 1fr) auto; padding: 2.4rem;
+            .ico { width: 7.2rem; img { width: 3.6rem; height: 3.6rem; } }
+            .sum { grid-area: 2 / 2; text-align: left; b { display: inline; margin-right: .8rem; } }
+            .sr_btn { grid-area: 2 / 3; }
+            .info { grid-column: 2 / 4; }
+        }
+        .sr_track { margin: 0 2.4rem; }
+    }
+    // 과정을 세로로 세운다.
+    @container srWrap (max-width: 640px) {
+        .sr_now { grid-template-columns: minmax(0, 1fr); gap: 1.6rem; padding: 2rem; }
+        .sr_area .bd_tit { flex-direction: column; align-items: stretch; }
+        .sr_util {
+            flex-wrap: wrap; width: 100%;
+            select { flex: 1 1 0; }
+            input { flex: 1 0 100%; width: 100%; }
+        }
+        .sr_head {
+            grid-template-columns: 5.6rem minmax(0, 1fr); gap: 1.6rem; padding: 2rem; align-items: start;
+            .ico { width: 5.6rem; img { width: 2.8rem; height: 2.8rem; } }
+            .info { grid-column: 2; }
+            .sum { grid-area: 2 / 1 / 3 / 3; padding: 0; }
+            .sr_btn { grid-area: 3 / 1 / 4 / 3; [data-act] { flex: 1 1 0; width: auto; } }
+        }
+        .sr_track {
+            grid-template-columns: minmax(0, 1fr); margin: 0 2rem; padding: 2rem 0;
+            li:not(:last-child) { padding-bottom: 2rem; }
+            li:not(:last-child)::before { left: 1.3rem; right: auto; top: 3.2rem; bottom: .4rem; width: .2rem; height: auto; }
+            a { display: grid; grid-template-columns: 2.8rem minmax(0, 1fr); column-gap: 1.2rem; padding-right: 0; }
+            i { grid-row: 1 / 3; }
+            strong { margin-top: .2rem; }
+        }
+    }
+}

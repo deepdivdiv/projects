@@ -331,7 +331,7 @@ async function step(name, fn) {
     await click('btnExport'); await sleep(300);
     assert.match(await text('exportPreview'), /01 첫째 \/ 00:03 \/ Hello 메모 bs/);
     await click('exportShare'); await sleep(200);
-    assert.match(await text('toast'), /복사/);
+    assert.match(await text('toast'), /복사했습니다/);
     await click('exportSave'); await sleep(400);
     const f = fs.readdirSync(SAVE).find(x => x.endsWith('.txt'));
     assert.ok(f, '파일 없음');
@@ -345,10 +345,44 @@ async function step(name, fn) {
     assert.equal(await g.evaluate(() => document.fonts.check('16px "DAA Ridi"') || fetch('fonts/RIDIBatang.woff').then(r => r.ok)), true);
     await shot('6_excerpt');
     await click('excerptShare'); await sleep(300);
-    assert.match(await text('toast'), /복사/);
+    assert.match(await text('toast'), /복사했습니다/);
     await click('excerptSave'); await sleep(400);
     const f = fs.readdirSync(SAVE).find(x => x.endsWith('.jpg'));
     assert.ok(f && fs.statSync(`${SAVE}/${f}`).size > 5000, '이미지 없음');
+  });
+  await step('폴더 오른쪽 클릭: 그 폴더의 북마크를 이미지로, 글자 고치기, 복사', async () => {
+    await click('btnSheetClose');
+    const p = await headPoint('듣기 #1');
+    await g.mouse.click(p.x, p.y, { button: 'right' }); await sleep(150);
+    assert.equal(await text('rowMarks'), '북마크 내보내기 (1개)');
+    await shot('폴더_메뉴');
+    await click('rowMarks'); await sleep(300);
+    assert.equal(await g.$eval('#exportScopes .on', e => e.textContent), '이 폴더 1');
+    await click('exportImage'); await sleep(600);
+    const editAt = async (key, value, end = 'Enter') => {
+      const r = await g.evaluate(k => { const e = [...document.querySelectorAll('.guideEdit')].find(x => x.dataset.key.startsWith(k)), b = e.getBoundingClientRect(); return { x: b.left + 20, y: b.top + b.height / 2 }; }, key);
+      await g.mouse.click(r.x, r.y); await sleep(250);
+      assert.equal(await g.evaluate(() => document.activeElement.className), 'guideEditBox');
+      await g.keyboard.type(value);
+      await shot('이미지_글자_' + key.replace(':', ''));
+      if (end) { await g.keyboard.press(end); await sleep(300); }
+    };
+    // 제목을 고친 채로 바로 트랙 이름을 누르면 제목은 적용되고 트랙 이름이 열린다.
+    await editAt('title', '고친 제목', null);
+    await editAt('t:', '고친 트랙');
+    assert.equal(await g.$eval('#guideTitle', e => e.value), '고친 제목');
+    assert.deepEqual(await g.$$eval('.guideEdit', l => l.map(x => x.getAttribute('aria-label'))), ['제목 고치기: 고친 제목', '트랙 이름 고치기: 고친 트랙']);
+    await editAt('title', '취소할 제목', 'Escape');
+    assert.equal(await g.$eval('#guideTitle', e => e.value), '고친 제목');
+    assert.equal(await hidden('guideMenu'), false, 'Esc는 고치기만 취소한다');
+    await shot('이미지_고친뒤');
+    await click('guideShare'); await sleep(500);
+    assert.match(await text('toast'), /클립보드에 복사했습니다/);
+    await click('guideSave'); await sleep(600);
+    assert.ok(fs.readdirSync(SAVE).some(x => x.includes('고친 제목')), '저장 파일');
+    assert.equal(await g.evaluate(() => JSON.parse(localStorage.bookmarks)[0].title), '01 첫째', '북마크는 그대로');
+    await g.keyboard.press('Escape'); await sleep(200);
+    assert.equal(await hidden('guideMenu'), true);
   });
   await step('백업 저장', async () => {
     await click('btnSheetClose'); await click('btnSettings2'); await sleep(200);
@@ -713,7 +747,11 @@ async function step(name, fn) {
       await g.evaluate(n => [...document.querySelectorAll('#themeChips button')].find(x => x.textContent === n).click(), name); await sleep(200);
       assert.equal(await bg(), color, name);
       assert.equal((await ink()) === 'rgb(255, 255, 255)', name === '블랙', `${name} 글자색`);
-      assert.match(await g.$eval('#folders', e => getComputedStyle(e).backdropFilter), /blur/, `${name} 유리 효과`);
+      assert.equal(await g.$eval('#playlist .groupRow.on:not(.subGroup) .tile', e => getComputedStyle(e).color), name === '블랙' ? 'rgb(26, 26, 26)' : 'rgb(255, 255, 255)', `${name} 재생 중 막대`);
+      // 블랙 테마에 앨범아트 배경이 깔리면 배경이 이미 흐려서 화면은 겹쳐 흐리지 않고 어둡게만 한다(폰과 같다).
+      const artBack = await g.evaluate(() => document.documentElement.classList.contains('artTint'));
+      if (name === '블랙' && artBack) assert.equal(await g.$eval('#folders', e => getComputedStyle(e).backdropFilter), 'none', `${name} 유리 효과`);
+      else assert.match(await g.$eval('#folders', e => getComputedStyle(e).backdropFilter), /blur/, `${name} 유리 효과`);
       assert.deepEqual(await g.$eval('#folders', e => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return [r.left, r.top, r.bottom === innerHeight, c.borderTopWidth, c.borderTopLeftRadius, c.boxShadow]; }), [0, 0, true, '0px', '0px', 'none'], `${name} 테두리`);
       assert.equal(await g.$eval('#player', e => { const r = e.getBoundingClientRect(); return r.right === innerWidth && r.top === 0; }), true);
       await shot('14_theme_' + name);
@@ -722,6 +760,37 @@ async function step(name, fn) {
         await click('btnSettings2'); await sleep(200); await shot('16_settings_' + name); await click('btnSettingsClose');
       }
     }
+  });
+  await step('디자인 테마 4가지: 기본, LP, 다이얼(파형), 회전목마 / 앨범아트 숨기기와 비트', async () => {
+    await playRow('03 그림'); await sleep(300);
+    const uri = await g.evaluate(() => window.__m.audio.src).then(s => decodeURIComponent(s.split('/media/')[1]));
+    // 다이얼 파형: MP3는 조각을 풀어 150곳을 잰다.
+    const wave = await g.evaluate(u => window.Bridge.scanWave(u, 150), uri);
+    assert.equal(wave.levels.length, 150);
+    assert.ok(wave.levels.every(v => v >= 0 && v <= 1) && wave.levels.some(v => v > 0), '파형 값');
+    // 비트: 결과 모양이 폰 네이티브와 같다.
+    const beats = await g.evaluate(u => window.Bridge.scanBeats(u, 0, 3000), uri);
+    assert.ok(Array.isArray(beats.times) && beats.times.length === beats.power.length, '비트 결과');
+    const shapes = { 기본: 'square', LP: 'lp', 다이얼: 'dial', 회전목마: 'carousel' };
+    for (const [name, key] of Object.entries(shapes)) {
+      await click('btnSettings2'); await sleep(200);
+      await g.evaluate(n => [...document.querySelectorAll('#artShapeChips button')].find(x => x.textContent === n).click(), name); await sleep(200);
+      await click('btnSettingsClose');
+      await sleep(key === 'carousel' ? 2500 : 800); // 회전목마는 처음 켤 때 말 모델(horse.js)을 읽는다
+      assert.equal(await g.evaluate(() => document.documentElement.dataset.art), key, name);
+      if (key === 'dial') assert.equal(await hidden('dial'), false, '다이얼 보임');
+      if (key === 'carousel') assert.equal(await g.evaluate(() => !!window.HORSE_MESH), true, '말 모델');
+      await shot('17_design_' + name);
+    }
+    // 앨범아트 숨기기(기본 디자인): 비트 물결이 뜬다.
+    await click('btnSettings2'); await sleep(200);
+    await g.evaluate(() => [...document.querySelectorAll('#artShapeChips button')].find(x => x.textContent === '기본').click());
+    await g.evaluate(() => document.getElementById('artHideToggle').click());
+    await click('btnSettingsClose'); await sleep(1500);
+    await shot('18_hide_art');
+    await click('btnSettings2'); await sleep(200);
+    await g.evaluate(() => document.getElementById('artHideToggle').click());
+    await click('btnSettingsClose');
   });
   await step('플레이어 접기와 펼치기', async () => {
     const leftWidth = () => g.$eval('#folders', e => e.getBoundingClientRect().width);

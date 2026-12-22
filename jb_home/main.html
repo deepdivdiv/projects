@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>전북특별자치도 사회서비스교육원</title>
+<style>
+/* ========== Fonts ========== */
+@font-face{font-family:'Pretendard';font-weight:400;font-display:swap;src:url('resources/font/Pretendard-Regular.subset.woff2') format('woff2'),url('resources/font/Pretendard-Regular.subset.woff') format('woff');}
+@font-face{font-family:'Pretendard';font-weight:500;font-display:swap;src:url('resources/font/Pretendard-Medium.subset.woff2') format('woff2'),url('resources/font/Pretendard-Medium.subset.woff') format('woff');}
+@font-face{font-family:'Pretendard';font-weight:600;font-display:swap;src:url('resources/font/Pretendard-SemiBold.subset.woff2') format('woff2'),url('resources/font/Pretendard-SemiBold.subset.woff') format('woff');}
+@font-face{font-family:'Pretendard';font-weight:700;font-display:swap;src:url('resources/font/Pretendard-Bold.subset.woff2') format('woff2'),url('resources/font/Pretendard-Bold.subset.woff') format('woff');}
+@font-face{font-family:'Pretendard';font-weight:900;font-display:swap;src:url('resources/font/Pretendard-Black.subset.woff2') format('woff2'),url('resources/font/Pretendard-Black.subset.woff') format('woff');}
+@font-face{font-family:'Paperlogy';font-weight:700;font-display:swap;src:url('resources/font/Paperlogy-7Bold.woff2') format('woff2'),url('resources/font/Paperlogy-7Bold.woff') format('woff');}
+@font-face{font-family:'Paperlogy';font-weight:600;font-display:swap;src:url('resources/font/Paperlogy-6SemiBold.woff2') format('woff2'),url('resources/font/Paperlogy-6SemiBold.woff') format('woff');}
+
+/* ========== Tokens ========== */
+:root{
+  --ink:#2b2350;
+  --ink-soft:#4a4270;
+  --muted:#6d6690;
+  --line:#8f84c9;
+  --line-soft:#d9d3f3;
+  --violet:#7b6cf0;
+  --violet-100:#efebff;
+  --violet-200:#ddd5ff;
+  --violet-300:#c6b9ff;
+  --pink:#ff9fc6;
+  --pink-100:#ffe5f0;
+  --pink-200:#ffc6dd;
+  --lime:#d8f75a;
+  --lime-dark:#b9dc2f;
+  --mint:#c9f1e1;
+  --sky:#cfe4ff;
+  --bg:#fbfaff;
+  --white:#fff;
+  --radius:14px;
+  --shadow:4px 4px 0 var(--violet-300);
+  --container:1200px;
+  --head:'Paperlogy','Pretendard',sans-serif;
+  --body:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;
+  --mono:'Consolas','D2Coding','Courier New',monospace;
+}
+
+/* ========== Reset ========== */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{font-family:var(--body);color:var(--ink);background:var(--bg);line-height:1.5;word-break:keep-all;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none}
+button,input{font:inherit;color:inherit;border:0;background:none}
+button{cursor:pointer}
+img,svg{display:block;max-width:100%}
+.blind{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.inner{width:100%;max-width:var(--container);margin:0 auto;padding:0 24px}
+:focus-visible{outline:3px solid var(--violet);outline-offset:2px;border-radius:6px}
+
+/* 공통 윈도우 카드 */
+.win{background:var(--white);border:2px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.win-dots{display:flex;gap:5px}
+.win-dots i{width:8px;height:8px;border:1.5px solid var(--ink-soft);border-radius:50%;background:var(--white)}
+
+/* ========== Top banner ========== */
+.top-banner{background:linear-gradient(90deg,#e3dcff,#f1ecff 50%,#e3dcff);text-align:center;font-size:13px;font-weight:600;color:var(--ink-soft);padding:7px 16px}
+.top-banner span{color:var(--violet);margin:0 8px}
+
+/* ========== Header ========== */
+.header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.95);backdrop-filter:blur(8px);border-bottom:1px solid var(--line-soft)}
+.header .inner{display:flex;align-items:center;justify-content:space-between;height:68px}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-mark{width:62px;height:auto;flex-shrink:0}
+.logo-text{display:flex;flex-direction:column;line-height:1.15}
+.logo-text small{font-size:12px;font-weight:600;color:var(--ink-soft)}
+.logo-text strong{font-family:var(--head);font-size:19px;font-weight:700;letter-spacing:-.5px}
+.gnb{display:flex;align-items:center}
+.gnb li{position:relative}
+.gnb li+li::before{content:'';position:absolute;left:0;top:50%;width:1px;height:16px;margin-top:-8px;background:var(--line-soft)}
+.gnb a{display:block;padding:8px 36px;font-size:17px;font-weight:700;transition:color .2s}
+.gnb a:hover{color:var(--violet)}
+.menu-btn{width:42px;height:42px;border:2px solid var(--ink);border-radius:10px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;background:var(--white)}
+.menu-btn span{width:20px;height:2.5px;border-radius:2px;background:var(--ink);transition:transform .25s,opacity .25s}
+.menu-btn[aria-expanded="true"] span:nth-child(1){transform:translateY(7.5px) rotate(45deg)}
+.menu-btn[aria-expanded="true"] span:nth-child(2){opacity:0}
+.menu-btn[aria-expanded="true"] span:nth-child(3){transform:translateY(-7.5px) rotate(-45deg)}
+
+/* 전체메뉴 */
+.all-menu{position:absolute;left:0;right:0;top:100%;background:var(--white);border-bottom:2px solid var(--line);box-shadow:0 12px 24px rgba(43,35,80,.08);display:none}
+.all-menu.is-open{display:block}
+.all-menu .inner{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;padding-top:28px;padding-bottom:32px;height:auto}
+.all-menu h3{font-family:var(--head);font-size:16px;padding-bottom:10px;margin-bottom:10px;border-bottom:2px solid var(--violet-200)}
+.all-menu li a{display:block;padding:5px 0;font-size:14px;color:var(--ink-soft)}
+.all-menu li a:hover{color:var(--violet)}
+
+/* ========== Hero ========== */
+.hero{position:relative;overflow:hidden;padding:36px 0 40px;
+  background:
+    linear-gradient(rgba(176,160,255,.13) 1px,transparent 1px) 0 0/24px 24px,
+    linear-gradient(90deg,rgba(176,160,255,.13) 1px,transparent 1px) 0 0/24px 24px,
+    linear-gradient(120deg,#f3eeff 0%,#efe6ff 45%,#fde9f4 100%);}
+.hero .inner{display:grid;grid-template-columns:1fr 340px;gap:32px;align-items:center}
+.hero-main{position:relative;display:grid;grid-template-columns:1fr 300px;align-items:center}
+.hero-copy{position:relative;z-index:2}
+.hero-slogan{display:inline-block;background:var(--lime);font-family:var(--head);font-weight:700;font-size:17px;padding:5px 16px;transform:rotate(-3deg);border-radius:4px;box-shadow:2px 2px 0 var(--lime-dark)}
+.hero-title{font-family:var(--head);font-weight:700;letter-spacing:-1.5px;line-height:1.1;margin-top:22px}
+.hero-title .t1{display:block;font-size:48px;color:var(--ink)}
+.hero-title .t2{display:block;font-size:58px;color:#b7a4ff;-webkit-text-stroke:2.5px var(--ink);paint-order:stroke fill;text-shadow:4px 4px 0 var(--ink);margin-top:4px;white-space:nowrap}
+.hero-desc{margin-top:22px;font-size:17px;font-weight:500;color:var(--ink-soft);line-height:1.6}
+.btn-lime{display:inline-flex;align-items:center;gap:8px;margin-top:22px;padding:13px 28px;background:var(--lime);border:2px solid var(--ink);border-radius:10px;font-weight:800;font-size:17px;box-shadow:4px 4px 0 var(--ink);transition:transform .15s,box-shadow .15s}
+.btn-lime:hover{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--ink)}
+.player{display:flex;align-items:center;gap:14px;margin-top:22px;max-width:380px;padding:9px 16px 9px 10px;background:rgba(255,255,255,.85);border:2px solid var(--line);border-radius:12px;box-shadow:3px 3px 0 var(--violet-300)}
+.player-play{width:32px;height:32px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;background:var(--pink-100);flex-shrink:0}
+.player-label{font-family:var(--mono);font-weight:700;letter-spacing:1px;font-size:14px;white-space:nowrap}
+.player-bar{flex:1;height:4px;background:var(--violet-200);border-radius:4px;position:relative;min-width:40px}
+.player-bar::before{content:'';position:absolute;left:0;top:0;bottom:0;width:30%;background:var(--violet);border-radius:4px}
+.player-bar::after{content:'';position:absolute;left:30%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--white);border:2px solid var(--violet)}
+.player-eq{display:flex;align-items:flex-end;gap:2px;height:16px}
+.player-eq i{width:3px;background:var(--violet);border-radius:1px;animation:eq 1s ease-in-out infinite}
+.player-eq i:nth-child(2){animation-delay:.2s}.player-eq i:nth-child(3){animation-delay:.4s}.player-eq i:nth-child(4){animation-delay:.1s}.player-eq i:nth-child(5){animation-delay:.3s}
+@keyframes eq{0%,100%{height:4px}50%{height:16px}}
+.hero-illust{position:relative;z-index:1;margin-left:-40px}
+.hero-illust svg{width:100%;height:auto}
+.deco{position:absolute;pointer-events:none}
+.deco-star1{left:-30px;top:96px}
+.deco-heart{left:58%;top:4px;animation:float 3s ease-in-out infinite}
+.deco-star2{left:62%;top:58px}
+@keyframes float{0%,100%{transform:translateY(0) rotate(-8deg)}50%{transform:translateY(-8px) rotate(4deg)}}
+
+/* Login */
+.login{position:relative;z-index:2}
+.login-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--violet-100);border-bottom:2px solid var(--line)}
+.login-head h2{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:15px;letter-spacing:1px}
+.win-ctrl{display:flex;gap:4px}
+.win-ctrl span{width:18px;height:18px;border:1.5px solid var(--ink);border-radius:3px;background:var(--white);display:grid;place-items:center;font-size:11px;line-height:1}
+.login-body{padding:22px 22px 24px}
+.login-hello{position:relative;margin-bottom:18px}
+.login-hello strong{display:block;font-family:var(--head);font-size:24px}
+.login-hello p{font-size:15px;font-weight:600;color:var(--ink-soft)}
+.login-hello svg{position:absolute;right:0;top:0}
+.field{display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;border:1.5px solid var(--line);border-radius:6px;margin-bottom:10px;background:var(--white);transition:border-color .2s,box-shadow .2s}
+.field:focus-within{border-color:var(--violet);box-shadow:0 0 0 3px var(--violet-100)}
+.field input{flex:1;min-width:0;height:100%;outline:none;font-size:14px}
+.field input::placeholder{color:#9a94b5}
+.login-opt{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600;margin:4px 0 16px}
+.check{display:flex;align-items:center;gap:6px;cursor:pointer}
+.check input{appearance:none;-webkit-appearance:none;width:18px;height:18px;border:2px solid var(--ink);border-radius:4px;background:var(--white);display:grid;place-items:center;cursor:pointer}
+.check input:checked{background:var(--lime)}
+.check input:checked::after{content:'';width:5px;height:9px;border:solid var(--ink);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.login-find a+a::before{content:'·';margin:0 6px;color:var(--muted)}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;height:46px;border-radius:6px;font-weight:700;font-size:17px;border:2px solid var(--ink);transition:transform .15s,filter .15s}
+.btn:hover{filter:brightness(1.06);transform:translateY(-1px)}
+.btn-dark{background:var(--ink);color:var(--white)}
+.btn-pink{background:var(--pink-200);margin-top:10px}
+
+/* ========== Section common ========== */
+.section{padding:28px 0}
+.sec-head{display:flex;align-items:center;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+.sec-head h2{display:flex;align-items:center;gap:10px;font-family:var(--head);font-size:25px;font-weight:700}
+.sec-head .sub{position:relative;padding-left:16px;font-size:16px;color:var(--ink-soft)}
+.sec-head .sub::before{content:'';position:absolute;left:0;top:50%;width:1.5px;height:18px;margin-top:-9px;background:var(--ink)}
+.sec-head .sub.mono{font-family:var(--mono);font-weight:700;letter-spacing:1px;color:var(--muted)}
+.btn-more{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:6px 14px;font-weight:800;font-size:14px;background:var(--lime);border:2px solid var(--ink);border-radius:8px;box-shadow:2px 2px 0 var(--ink)}
+.go{flex-shrink:0;width:30px;height:30px;border:2px solid var(--ink);border-radius:50%;display:grid;place-items:center;background:var(--white);transition:background .2s,transform .2s}
+
+/* ========== Notice + Promo ========== */
+.board .inner{display:grid;grid-template-columns:1fr 1.15fr;gap:24px}
+.notice-head{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:var(--violet-100);border-bottom:2px solid var(--line)}
+.notice-head h2{display:flex;align-items:center;gap:8px;font-family:var(--head);font-size:18px}
+.notice-plus{width:24px;height:24px;border:2px solid var(--ink);border-radius:5px;display:grid;place-items:center;font-weight:700;background:var(--white)}
+.tabs{display:flex;gap:4px;padding:8px 16px 0;border-bottom:1.5px solid var(--line-soft);margin:0 16px;padding-left:0}
+.tabs button{padding:6px 18px;font-size:15px;font-weight:600;color:var(--ink-soft);border-radius:8px 8px 0 0;position:relative;top:1.5px;border-bottom:3px solid transparent}
+.tabs button[aria-selected="true"]{background:var(--pink-100);color:var(--ink);font-weight:800;border-bottom-color:var(--pink)}
+.tab-panel{padding:6px 16px 10px}
+.tab-panel[hidden]{display:none}
+.notice-list li+li{border-top:1px solid var(--line-soft)}
+.notice-list a{display:flex;align-items:center;gap:12px;padding:9px 0;font-size:15px;font-weight:500}
+.notice-list a:hover{color:var(--violet)}
+.notice-list a:hover .arrow{transform:translateX(4px)}
+.badge{flex-shrink:0;padding:1px 12px;font-size:13px;font-weight:600;background:var(--pink-100);border:1.5px solid var(--pink);border-radius:20px}
+.notice-list .tit{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arrow{flex-shrink:0;transition:transform .2s}
+
+.promo{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:28px 24px;
+  background:
+    linear-gradient(rgba(255,255,255,.35) 1px,transparent 1px) 0 0/20px 20px,
+    linear-gradient(90deg,rgba(255,255,255,.35) 1px,transparent 1px) 0 0/20px 20px,
+    linear-gradient(120deg,#ffe3f1,#f2e8ff 60%,#e8e2ff);}
+.promo h3{font-family:var(--head);font-size:26px;line-height:1.35;letter-spacing:-.5px}
+.promo h3 em{font-style:normal;font-size:30px;background:linear-gradient(transparent 72%,var(--lime) 72%,var(--lime) 90%,transparent 90%)}
+.promo p{margin-top:16px;font-size:16px;font-weight:500;color:var(--ink-soft)}
+.promo svg{flex-shrink:0;width:190px;height:auto}
+
+/* ========== Quick menu ========== */
+.quick-list{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+.quick-item{position:relative;display:block;padding-top:14px}
+.quick-tab{position:absolute;left:0;top:0;width:46%;height:24px;border:2px solid var(--line);border-bottom:0;border-radius:10px 10px 0 0;display:flex;align-items:center;padding-left:10px}
+.quick-body{position:relative;display:flex;flex-direction:column;min-height:126px;padding:14px 16px 14px;border:2px solid var(--line);border-radius:0 var(--radius) var(--radius) var(--radius);box-shadow:var(--shadow);transition:transform .2s,box-shadow .2s}
+.quick-item:hover .quick-body{transform:translate(-2px,-3px);box-shadow:6px 7px 0 var(--violet-300)}
+.quick-item:hover .go{background:var(--ink);color:var(--white)}
+.quick-item:hover .go svg{stroke:var(--white)}
+.quick-icon{width:46px;height:46px;margin-bottom:auto}
+.quick-txt{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:10px}
+.quick-txt strong{display:block;font-family:var(--head);font-size:18px}
+.quick-txt span{font-size:14px;color:var(--ink-soft)}
+.c-violet .quick-tab,.c-violet .quick-body{background:#ece6ff}
+.c-mint .quick-tab,.c-mint .quick-body{background:var(--mint)}
+.c-lav .quick-tab,.c-lav .quick-body{background:#e6e1ff}
+.c-pink .quick-tab,.c-pink .quick-body{background:#ffe0ee}
+.c-sky .quick-tab,.c-sky .quick-body{background:var(--sky)}
+
+/* ========== Course ========== */
+.course-list{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.course{display:block;transition:transform .2s,box-shadow .2s}
+.course:hover{transform:translateY(-3px);box-shadow:5px 7px 0 var(--violet-300)}
+.course:hover .go{background:var(--ink)}
+.course:hover .go svg{stroke:var(--white)}
+.course-bar{height:20px;padding:0 12px;display:flex;align-items:center;border-bottom:2px solid var(--line)}
+.course.pink .course-bar{background:var(--pink-100)}
+.course.violet .course-bar{background:var(--violet-100)}
+.course-body{display:flex;align-items:center;gap:16px;padding:12px 18px 14px}
+.course-body svg.ic{width:76px;height:64px;flex-shrink:0}
+.course-txt{flex:1;min-width:0}
+.course-txt strong{display:block;font-family:var(--head);font-size:19px;margin-bottom:4px}
+.course-txt p{font-size:14px;color:var(--ink-soft);line-height:1.45}
+
+/* ========== Bottom banner ========== */
+.bottom-banner{margin-top:24px;background:linear-gradient(90deg,#e5defe,#ece6ff 60%,#e5defe);border-top:1px solid var(--line-soft)}
+.bottom-banner .inner{display:flex;align-items:center;gap:20px;min-height:110px;padding-top:14px;padding-bottom:14px}
+.bb-copy{display:flex;align-items:center;gap:16px;flex:1}
+.bb-copy h2{font-family:var(--head);font-size:28px;line-height:1.3;letter-spacing:-.5px}
+.bb-copy h2 em{font-style:normal;background:linear-gradient(transparent 78%,var(--lime) 78%)}
+.bb-copy svg{width:150px;flex-shrink:0}
+.bb-links{display:flex;align-items:center}
+.bb-links li{position:relative}
+.bb-links li::before{content:'';position:absolute;left:0;top:50%;width:1.5px;height:56px;margin-top:-28px;background:var(--ink-soft)}
+.bb-links a{display:flex;flex-direction:column;align-items:center;gap:8px;width:160px;font-family:var(--head);font-size:18px;font-weight:700;transition:transform .2s}
+.bb-links a:hover{transform:translateY(-3px);color:var(--violet)}
+
+/* ========== Footer ========== */
+.footer{background:var(--white);border-top:1px solid var(--line-soft)}
+.footer .inner{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding-top:20px;padding-bottom:20px}
+.footer .logo-mark{width:52px}
+.footer .logo strong{font-family:var(--head);font-size:16px}
+.f-links{display:flex;align-items:center;font-size:14px;color:var(--ink-soft);position:relative;padding-left:20px}
+.f-links::before{content:'';position:absolute;left:0;top:50%;width:1px;height:16px;margin-top:-8px;background:var(--line)}
+.f-links a+a::before{content:'·';margin:0 10px}
+.f-links a:last-child{font-weight:700;color:var(--ink)}
+.copy{width:100%;font-size:12px;color:var(--muted)}
+
+/* ========== Responsive ========== */
+@media (max-width:1180px){
+  .gnb a{padding:8px 22px}
+  .hero .inner{grid-template-columns:1fr 320px}
+  .hero-main{grid-template-columns:1fr 240px}
+  .hero-title .t1{font-size:40px}
+  .hero-title .t2{font-size:46px}
+  .quick-txt span{font-size:13px}
+}
+@media (max-width:1024px){
+  .gnb{display:none}
+  .hero .inner{grid-template-columns:1fr;gap:28px}
+  .hero-main{grid-template-columns:1fr 300px}
+  .login{max-width:560px;width:100%;margin:0 auto}
+  .board .inner{grid-template-columns:1fr}
+  .quick-list{grid-template-columns:repeat(3,1fr)}
+  .course-list{grid-template-columns:repeat(2,1fr)}
+  .bottom-banner .inner{flex-direction:column;align-items:stretch}
+  .bb-links{justify-content:center}
+  .bb-links li:first-child::before{display:none}
+  .all-menu .inner{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:768px){
+  .inner{padding:0 16px}
+  .top-banner{font-size:12px}
+  .header .inner{height:60px}
+  .logo-mark{width:50px}
+  .logo-text small{font-size:11px}
+  .logo-text strong{font-size:16px}
+  .hero{padding:28px 0 32px}
+  .hero-main{grid-template-columns:1fr}
+  .hero-illust{margin:8px auto 0;max-width:320px;width:100%}
+  .hero-copy{text-align:center}
+  .hero-slogan{font-size:15px}
+  .hero-title .t1{font-size:34px}
+  .hero-title .t2{font-size:clamp(28px,9vw,44px);-webkit-text-stroke:2px var(--ink);text-shadow:3px 3px 0 var(--ink)}
+  .hero-desc{font-size:15px}
+  .player{margin-left:auto;margin-right:auto}
+  .deco-star1{left:0;top:40px}
+  .deco-heart{left:auto;right:8px;top:-6px}
+  .deco-star2{display:none}
+  .promo{flex-direction:column;align-items:flex-start}
+  .promo svg{width:140px;align-self:flex-end;margin-top:0}
+  .promo h3{font-size:21px}
+  .promo h3 em{font-size:24px}
+  .sec-head h2{font-size:22px}
+  .sec-head .sub{font-size:14px}
+  .quick-list{grid-template-columns:repeat(2,1fr);gap:14px 12px}
+  .quick-body{min-height:118px;padding:12px}
+  .quick-txt strong{font-size:16px}
+  .quick-txt span{font-size:12.5px}
+  .quick-icon{width:40px;height:40px}
+  .go{width:26px;height:26px}
+  .course-list{grid-template-columns:1fr}
+  .bb-copy{flex-direction:column;align-items:flex-start}
+  .bb-copy h2{font-size:22px}
+  .bb-copy svg{width:110px;align-self:flex-end;margin-top:-20px}
+  .bb-links{justify-content:space-between}
+  .bb-links a{width:auto;padding:0 12px;font-size:15px}
+  .bb-links li{flex:1;display:flex;justify-content:center}
+  .bb-links li::before{height:40px;margin-top:-20px}
+  .all-menu .inner{grid-template-columns:1fr 1fr;gap:16px}
+  .f-links{padding-left:0}
+  .f-links::before{display:none}
+  .footer .inner{gap:10px}
+}
+@media (max-width:480px){
+  .top-banner span{display:none}
+  .hero-title .t1{font-size:30px}
+  .sec-head .sub:not(.mono){width:100%;padding-left:0}
+  .sec-head .sub:not(.mono)::before{display:none}
+  .quick-list .quick-item:last-child{grid-column:1 / -1}
+  .login-opt{flex-wrap:wrap;gap:8px}
+  .all-menu .inner{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- SVG symbols -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-go" viewBox="0 0 24 24"><path d="M6 12h11m-5-5 5 5-5 5" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-diag" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 1c.6 5.5 3.5 8.6 10 11-6.5 2.4-9.4 5.5-10 11-.6-5.5-3.5-8.6-10-11 6.5-2.4 9.4-5.5 10-11Z" fill="none" stroke="#2b2350" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 70 34">
+    <path d="M3 20 11 9l7 11Z" fill="#6cc04a"/><path d="M17 20 25 9l7 11Z" fill="#2f6fd6"/>
+    <circle cx="44" cy="14" r="7" fill="none" stroke="#f5a623" stroke-width="5"/>
+    <path d="M30 20 37 9l6 11Z" fill="#2f6fd6" opacity=".001"/>
+    <text x="34" y="31" font-size="7" font-family="Arial" letter-spacing="2.5" text-anchor="middle" fill="#2b2350">PASS</text>
+  </symbol>
+</svg>
+
+<p class="top-banner"><span>✧</span>전북특별자치도 사회서비스 제공인력을 위한 무료 교육 플랫폼<span>✧</span></p>
+
+<header class="header">
+  <div class="inner">
+    <h1><a href="#" class="logo">
+      <svg class="logo-mark" viewBox="0 0 70 34" role="img" aria-label="PASS"><use href="#i-logo"/></svg>
+      <span class="logo-text"><small>전북특별자치도</small><strong>사회서비스교육원</strong></span>
+    </a></h1>
+    <nav aria-label="주메뉴">
+      <ul class="gnb">
+        <li><a href="#">교육원 소개</a></li>
+        <li><a href="#">공통역량</a></li>
+        <li><a href="#">시리즈</a></li>
+      </ul>
+    </nav>
+    <button type="button" class="menu-btn" aria-expanded="false" aria-controls="allMenu"><span></span><span></span><span></span><b class="blind">전체메뉴</b></button>
+  </div>
+  <div class="all-menu" id="allMenu">
+    <div class="inner">
+      <div><h3>교육원 소개</h3><ul><li><a href="#">인사말</a></li><li><a href="#">설립목적</a></li><li><a href="#">찾아오시는 길</a></li></ul></div>
+      <div><h3>공통역량</h3><ul><li><a href="#">법정/필수</a></li><li><a href="#">안전/정보보호</a></li><li><a href="#">기본소양</a></li></ul></div>
+      <div><h3>시리즈</h3><ul><li><a href="#">경영/회계/사무</a></li><li><a href="#">마케팅/리더십</a></li><li><a href="#">요양지원</a></li></ul></div>
+      <div><h3>고객지원</h3><ul><li><a href="#">공지사항</a></li><li><a href="#">자료실</a></li><li><a href="#">Q&amp;A</a></li></ul></div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero">
+    <div class="inner">
+      <div class="hero-main">
+        <svg class="deco deco-star1" width="28" height="28" aria-hidden="true"><use href="#i-sparkle"/></svg>
+        <svg class="deco deco-heart" width="44" height="40" viewBox="0 0 44 40" aria-hidden="true"><path d="M22 37S3 25 3 13C3 7 7.5 3 12.5 3c4 0 7.5 2.5 9.5 6 2-3.5 5.5-6 9.5-6C36.5 3 41 7 41 13c0 12-19 24-19 24Z" fill="#ff8fbd" stroke="#2b2350" stroke-width="2.5" stroke-linejoin="round"/><path d="M11 10c1.5-2 4-2.5 5.5-1.5" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>
+        <svg class="deco deco-star2" width="34" height="34" aria-hidden="true" style="fill:#e6ff5a"><use href="#i-sparkle"/></svg>
+
+        <div class="hero-copy">
+          <p class="hero-slogan">사람을 배우는, 더 나은 내일을 만드는</p>
+          <h2 class="hero-title"><span class="t1">전북특별자치도</span><span class="t2">사회서비스교육원</span></h2>
+          <p class="hero-desc">누구든, 언제든, 어디서든!<br>사회서비스 제공인력을 위한 온라인 교육 플랫폼</p>
+          <a href="#course" class="btn-lime">교육과정 둘러보기 <svg width="18" height="18"><use href="#i-diag"/></svg></a>
+          <div class="player" aria-hidden="true">
+            <span class="player-play"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5Z" fill="#2b2350"/></svg></span>
+            <span class="player-label">LEARNING START</span>
+            <span class="player-bar"></span>
+            <span class="player-eq"><i></i><i></i><i></i><i></i><i></i></span>
+          </div>
+        </div>
+
+        <div class="hero-illust" aria-hidden="true">
+          <svg viewBox="0 0 320 300">
+            <!-- motion lines -->
+            <g stroke="#2b2350" stroke-width="3" stroke-linecap="round" fill="#e6ff5a"><rect x="232" y="10" width="7" height="26" rx="3.5" transform="rotate(-25 235 23)"/><rect x="248" y="22" width="7" height="26" rx="3.5" transform="rotate(-45 251 35)"/><rect x="258" y="44" width="7" height="22" rx="3.5" transform="rotate(-70 261 55)"/></g>
+            <!-- left person -->
+            <g stroke="#2b2350" stroke-width="2.5" stroke-linejoin="round">
+              <path d="M40 300c0-50 18-82 52-86 30 4 42 30 44 86Z" fill="#ffb3d1"/>
+              <path d="M60 150c-22 10-30 50-12 70 10 10 22 4 26-6l-6-56Z" fill="#5a3a3a"/>
+              <ellipse cx="88" cy="170" rx="34" ry="38" fill="#ffe2cf"/>
+              <path d="M54 165c0-30 18-44 38-42 20 2 34 18 30 40-10-14-30-22-48-18-8 2-14 10-20 20Z" fill="#5a3a3a"/>
+              <path d="M70 254c-8-16-6-40 6-44" fill="none"/>
+              <circle cx="40" cy="226" r="14" fill="#ffe2cf"/>
+            </g>
+            <g fill="#2b2350"><circle cx="76" cy="176" r="3.5"/><circle cx="100" cy="176" r="3.5"/></g>
+            <path d="M80 190q8 8 16 0" fill="#e85a7a" stroke="#2b2350" stroke-width="2"/>
+            <g fill="#ffa3b8" opacity=".7"><ellipse cx="68" cy="188" rx="5" ry="3"/><ellipse cx="108" cy="188" rx="5" ry="3"/></g>
+            <!-- right person (glasses) -->
+            <g stroke="#2b2350" stroke-width="2.5" stroke-linejoin="round">
+              <path d="M188 300c2-56 14-82 46-86 34 4 50 36 52 86Z" fill="#c9b8ff"/>
+              <path d="M200 170c-12 30-4 60 20 62l50-4c20-20 16-50 2-66Z" fill="#6b4a3a"/>
+              <ellipse cx="236" cy="172" rx="34" ry="37" fill="#ffe2cf"/>
+              <path d="M200 168c-4-30 18-48 40-46 26 2 38 22 32 44-14-4-26-14-34-26-6 14-20 24-38 28Z" fill="#6b4a3a"/>
+              <circle cx="290" cy="226" r="14" fill="#ffe2cf"/>
+            </g>
+            <g fill="none" stroke="#2b2350" stroke-width="2.2"><circle cx="223" cy="177" r="10"/><circle cx="251" cy="177" r="10"/><path d="M233 177h8"/></g>
+            <g fill="#2b2350"><circle cx="223" cy="178" r="3"/><circle cx="251" cy="178" r="3"/></g>
+            <path d="M228 194q8 7 16 0" fill="#e85a7a" stroke="#2b2350" stroke-width="2"/>
+            <!-- center person -->
+            <g stroke="#2b2350" stroke-width="2.5" stroke-linejoin="round">
+              <path d="M110 300c0-70 22-110 54-114 34 4 56 44 56 114Z" fill="#a9c7ff"/>
+              <path d="M150 190l14 20 14-20" fill="#fff"/>
+              <rect x="157" y="222" width="16" height="22" rx="3" fill="#fff"/>
+              <ellipse cx="164" cy="132" rx="36" ry="40" fill="#ffe2cf"/>
+              <path d="M126 128c-4-34 20-50 42-48 26 2 36 24 32 44-8-12-20-20-34-18-4 8-16 14-28 14-4 2-8 6-12 8Z" fill="#3e2c2c"/>
+              <path d="M150 186v34m28-34v34" fill="none" stroke-width="2"/>
+            </g>
+            <g fill="#2b2350"><circle cx="151" cy="136" r="3.5"/><circle cx="177" cy="136" r="3.5"/></g>
+            <path d="M152 152q12 12 24 0Z" fill="#e85a7a" stroke="#2b2350" stroke-width="2"/>
+            <g fill="#ffa3b8" opacity=".7"><ellipse cx="142" cy="148" rx="5" ry="3"/><ellipse cx="186" cy="148" rx="5" ry="3"/></g>
+            <!-- book -->
+            <g stroke="#2b2350" stroke-width="2.6" stroke-linejoin="round">
+              <path d="M84 238c30-8 58-6 80 10 22-16 50-18 80-10l-6 52c-28-6-52-4-74 10-22-14-46-16-74-10Z" fill="#fff"/>
+              <path d="M164 248v52"/>
+              <path d="M96 252c20-4 40-2 56 6M96 266c20-4 40-2 56 6M176 258c16-8 36-10 56-6M176 272c16-8 36-10 56-6" fill="none" stroke="#c6b9ff" stroke-width="2"/>
+              <path d="M214 240v24l8-6 8 6v-26Z" fill="#b6e64a"/>
+              <path d="M164 290s-14-8-14-17c0-5 4-8 7-8 3 0 6 2 7 5 1-3 4-5 7-5 3 0 7 3 7 8 0 9-14 17-14 17Z" fill="#ff8fbd"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- LOGIN -->
+      <section class="login win" aria-labelledby="loginTitle">
+        <div class="login-head">
+          <h2 id="loginTitle"><svg width="20" height="18" viewBox="0 0 44 40"><path d="M22 37S3 25 3 13C3 7 7.5 3 12.5 3c4 0 7.5 2.5 9.5 6 2-3.5 5.5-6 9.5-6C36.5 3 41 7 41 13c0 12-19 24-19 24Z" fill="#ff8fbd" stroke="#2b2350" stroke-width="3.5"/></svg>LOGIN</h2>
+          <div class="win-ctrl" aria-hidden="true"><span>_</span><span>□</span><span>×</span></div>
+        </div>
+        <form class="login-body" action="#" onsubmit="return false">
+          <div class="login-hello">
+            <strong>반가워요!</strong>
+            <p>배움을 시작해 볼까요?</p>
+            <svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true"><path d="M16 12l20 9-8 2 6 9-4 3-6-9-5 6Z" fill="#fff" stroke="#2b2350" stroke-width="2.2" stroke-linejoin="round"/><path d="M10 4l2 5M3 10l5 2M4 3l4 4" stroke="#2b2350" stroke-width="2" stroke-linecap="round"/></svg>
+          </div>
+          <label class="field">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4a4270" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg>
+            <span class="blind">아이디</span><input type="text" placeholder="아이디를 입력하세요" autocomplete="username">
+          </label>
+          <label class="field">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4a4270" stroke-width="2"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            <span class="blind">비밀번호</span><input type="password" placeholder="비밀번호를 입력하세요" autocomplete="current-password">
+          </label>
+          <div class="login-opt">
+            <label class="check"><input type="checkbox" checked> 아이디 저장</label>
+            <div class="login-find"><a href="#">아이디 찾기</a><a href="#">비밀번호 찾기</a></div>
+          </div>
+          <button type="submit" class="btn btn-dark">로그인</button>
+          <a href="#" class="btn btn-pink">회원가입</a>
+        </form>
+      </section>
+    </div>
+  </section>
+
+  <!-- NOTICE + PROMO -->
+  <section class="section board">
+    <div class="inner">
+      <div class="win notice">
+        <div class="notice-head">
+          <h2><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2b2350" stroke-width="2" stroke-linejoin="round"><path d="M3 10v4h4l8 5V5L7 10Z" fill="#ff8fbd"/><path d="M18 9c1 1 1 5 0 6M20.5 7c2 2.5 2 7.5 0 10"/></svg>공지사항</h2>
+          <a href="#" class="notice-plus" aria-label="공지사항 더보기">+</a>
+        </div>
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" aria-selected="true" aria-controls="tp1" id="tb1">공지사항</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="tp2" id="tb2" tabindex="-1">팝업존</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="tp3" id="tb3" tabindex="-1">자료실</button>
+        </div>
+        <div class="tab-panel" role="tabpanel" id="tp1" aria-labelledby="tb1">
+          <ul class="notice-list">
+            <li><a href="#"><span class="badge">안내</span><span class="tit">사회서비스 교육과정 수강 안내</span><svg class="arrow" width="20" height="20"><use href="#i-arrow"/></svg></a></li>
+            <li><a href="#"><span class="badge">안내</span><span class="tit">온라인 학습 및 수료증 발급 안내</span><svg class="arrow" width="20" height="20"><use href="#i-arrow"/></svg></a></li>
+            <li><a href="#"><span class="badge">안내</span><span class="tit">교육원 이용 방법 안내</span><svg class="arrow" width="20" height="20"><use href="#i-arrow"/></svg></a></li>
+            <li><a href="#"><span class="badge">안내</span><span class="tit">학습지원 자료 이용 안내</span><svg class="arrow" width="20" height="20"><use href="#i-arrow"/></svg></a></li>
+          </ul>
+        </div>
+        <div class="tab-panel" role="tabpanel" id="tp2" aria-labelledby="tb2" hidden>
+          <ul class="notice-list">
+            <li><a href="#"><span class="badge">팝업</span><span class="tit">2026년 하반기 집합교육 신청 안내</span><svg class="arrow" width="20" height="20"><use href="#i-arrow"/></svg></a></li>
+            <li><a href="#"><span class="badge">팝업</span><span class="tit">시스템 정기 점검 안내</span><svg class="arrow" width="20" height="20"><use href="#i-arrow"/></svg></a></li>
+          </ul>
+        </div>
+        <div class="tab-panel" role="tabpanel" id="tp3" aria-labelledby="tb3" hidden>
+          <ul class="notice-list">
+            <li><a href="#"><span class="badge">자료</span><span class="tit">학습 가이드북 (PDF)</span><svg class="arrow" width="20" height="20"><use href="#i-arrow"/></svg></a></li>
+            <li><a href="#"><span class="badge">자료</span><span class="tit">수강신청 매뉴얼</span><svg class="arrow" width="20" height="20"><use href="#i-arrow"/></svg></a></li>
+            <li><a href="#"><span class="badge">자료</span><span class="tit">교육 운영 규정</span><svg class="arrow" width="20" height="20"><use href="#i-arrow"/></svg></a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="win promo">
+        <div>
+          <h3>교육자 모두를 위한<br><em>사회서비스 교육 플랫폼</em></h3>
+          <p>언제 어디서든, 배움이 연결되는 세상</p>
+        </div>
+        <svg viewBox="0 0 200 170" aria-hidden="true">
+          <g stroke="#2b2350" stroke-width="3" stroke-linejoin="round">
+            <rect x="20" y="22" width="166" height="112" rx="12" fill="#e9e2ff"/>
+            <rect x="32" y="34" width="142" height="88" rx="6" fill="#fff"/>
+            <path d="M32 50h142" />
+            <path d="M92 134l-6 20h34l-6-20" fill="#d9d0ff"/>
+            <rect x="70" y="152" width="66" height="10" rx="5" fill="#c6b9ff"/>
+            <path d="M52 66c16-6 34-4 50 6 16-10 34-12 50-6v44c-16-6-34-4-50 6-16-10-34-12-50-6Z" fill="#ffe0ee"/>
+            <path d="M102 72v44"/>
+            <path d="M126 92l22 10-9 3 6 10-5 3-6-10-6 7Z" fill="#fff" stroke-width="2.4"/>
+          </g>
+          <g fill="none" stroke="#2b2350" stroke-width="2"><circle cx="42" cy="42" r="3"/><circle cx="52" cy="42" r="3"/><circle cx="62" cy="42" r="3"/></g>
+          <path d="M60 80c10-3 22-2 34 3M60 92c10-3 22-2 34 3M110 83c12-5 24-6 34-3M110 95c12-5 24-6 34-3" stroke="#c6b9ff" stroke-width="2" fill="none"/>
+          <g stroke="#2b2350" stroke-width="3" stroke-linecap="round" fill="#e6ff5a"><rect x="162" y="0" width="6" height="18" rx="3" transform="rotate(-20 165 9)"/><rect x="174" y="6" width="6" height="18" rx="3" transform="rotate(-40 177 15)"/><rect x="182" y="18" width="6" height="16" rx="3" transform="rotate(-65 185 26)"/></g>
+          <path d="M10 18S2 13 2 8c0-3 2-5 4-5s3 1 4 3c1-2 2-3 4-3s4 2 4 5c0 5-8 10-8 10Z" fill="#ff8fbd" stroke="#2b2350" stroke-width="2"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- QUICK MENU -->
+  <section class="section quick">
+    <div class="inner">
+      <div class="sec-head">
+        <h2><svg width="32" height="26" viewBox="0 0 32 26" fill="#ffe8a8" stroke="#2b2350" stroke-width="2.2" stroke-linejoin="round"><path d="M2 4h10l3 3h15v17H2Z"/><path d="M2 10h28"/></svg>바로가기 서비스</h2>
+        <span class="sub mono">QUICK MENU</span>
+      </div>
+      <ul class="quick-list">
+        <li><a href="#" class="quick-item c-violet">
+          <span class="quick-tab"><span class="win-dots"><i></i><i></i><i></i></span></span>
+          <span class="quick-body">
+            <svg class="quick-icon" viewBox="0 0 48 48" fill="#fff" stroke="#2b2350" stroke-width="2.5" stroke-linejoin="round"><path d="M4 10c7-3 14-3 20 2 6-5 13-5 20-2v28c-7-3-14-3-20 2-6-5-13-5-20-2Z" fill="#cfc2ff"/><path d="M8 12c5-2 11-1 16 3v22c-5-4-11-5-16-3Z"/><path d="M40 12c-5-2-11-1-16 3v22c5-4 11-5 16-3Z"/></svg>
+            <span class="quick-txt"><span><strong>교육 프로그램</strong><span>다양한 교육과정</span></span><span class="go"><svg width="16" height="16" stroke="#2b2350"><use href="#i-go"/></svg></span></span>
+          </span></a></li>
+        <li><a href="#" class="quick-item c-mint">
+          <span class="quick-tab"><span class="win-dots"><i></i><i></i><i></i></span></span>
+          <span class="quick-body">
+            <svg class="quick-icon" viewBox="0 0 48 48" stroke="#2b2350" stroke-width="2.5" stroke-linejoin="round"><path d="M12 22v10c0 4 6 7 12 7s12-3 12-7V22" fill="#9fb4ff"/><path d="M2 18 24 8l22 10-22 10Z" fill="#c6d3ff"/><path d="M40 21v12" fill="none"/><circle cx="40" cy="35" r="3" fill="#f5c542"/></svg>
+            <span class="quick-txt"><span><strong>학습지원</strong><span>학습자료와 가이드</span></span><span class="go"><svg width="16" height="16" stroke="#2b2350"><use href="#i-go"/></svg></span></span>
+          </span></a></li>
+        <li><a href="#" class="quick-item c-lav">
+          <span class="quick-tab"><span class="win-dots"><i></i><i></i><i></i></span></span>
+          <span class="quick-body">
+            <svg class="quick-icon" viewBox="0 0 48 48" stroke="#2b2350" stroke-width="2.5" stroke-linejoin="round"><rect x="6" y="26" width="9" height="16" fill="#fff"/><rect x="19" y="16" width="9" height="26" fill="#cfc2ff"/><rect x="32" y="6" width="9" height="36" fill="#9f8cff"/><path d="M2 43h44" fill="none"/></svg>
+            <span class="quick-txt"><span><strong>교육통계</strong><span>교육운영 현황</span></span><span class="go"><svg width="16" height="16" stroke="#2b2350"><use href="#i-go"/></svg></span></span>
+          </span></a></li>
+        <li><a href="#" class="quick-item c-pink">
+          <span class="quick-tab"><span class="win-dots"><i></i><i></i><i></i></span></span>
+          <span class="quick-body">
+            <svg class="quick-icon" viewBox="0 0 48 48" stroke="#2b2350" stroke-width="2.5" stroke-linejoin="round"><path d="M4 40 12 28h24l8 12Z" fill="#c9f1a0"/><path d="M24 34S12 22 12 14a12 12 0 0 1 24 0c0 8-12 20-12 20Z" fill="#ff8fbd"/><circle cx="24" cy="14" r="4.5" fill="#fff"/></svg>
+            <span class="quick-txt"><span><strong>찾아오시는 길</strong><span>교육원 위치 안내</span></span><span class="go"><svg width="16" height="16" stroke="#2b2350"><use href="#i-go"/></svg></span></span>
+          </span></a></li>
+        <li><a href="#" class="quick-item c-sky">
+          <span class="quick-tab"><span class="win-dots"><i></i><i></i><i></i></span></span>
+          <span class="quick-body">
+            <svg class="quick-icon" viewBox="0 0 48 48" stroke="#2b2350" stroke-width="2.5" stroke-linejoin="round"><path d="M6 8h36a3 3 0 0 1 3 3v20a3 3 0 0 1-3 3H20l-9 8v-8H6a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3Z" fill="#fff"/><g fill="#2b2350" stroke="none"><circle cx="15" cy="21" r="2.6"/><circle cx="24" cy="21" r="2.6"/><circle cx="33" cy="21" r="2.6"/></g></svg>
+            <span class="quick-txt"><span><strong>Q&amp;A</strong><span>궁금한 내용 문의</span></span><span class="go"><svg width="16" height="16" stroke="#2b2350"><use href="#i-go"/></svg></span></span>
+          </span></a></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- COURSE -->
+  <section class="section" id="course">
+    <div class="inner">
+      <div class="sec-head">
+        <h2><svg width="34" height="30" viewBox="0 0 34 30" stroke="#2b2350" stroke-width="2.2" stroke-linejoin="round"><path d="M2 20 17 28l15-8" fill="none"/><path d="M2 14 17 22l15-8" fill="#cfc2ff"/><path d="M2 8 17 2l15 6-15 8Z" fill="#9fb4ff"/></svg>교육과정</h2>
+        <span class="sub">나에게 필요한 배움을 찾아보세요</span>
+        <a href="#" class="btn-more">전체보기 <svg width="14" height="14"><use href="#i-diag"/></svg></a>
+      </div>
+      <ul class="course-list">
+        <li><a href="#" class="course win pink">
+          <span class="course-bar"><span class="win-dots"><i></i><i></i><i></i></span></span>
+          <span class="course-body">
+            <svg class="ic" viewBox="0 0 80 64" stroke="#2b2350" stroke-width="2.4" stroke-linejoin="round"><rect x="26" y="4" width="34" height="18" rx="4" transform="rotate(35 43 13)" fill="#e2955a"/><path d="M36 22 12 52" stroke-width="7" stroke-linecap="round"/><path d="M36 22 12 52" stroke="#c77a3e" stroke-width="3.4" stroke-linecap="round"/><path d="M36 50h40v6H36Z" fill="#c77a3e"/><path d="M42 44h28v6H42Z" fill="#e2955a"/></svg>
+            <span class="course-txt"><strong>법정/필수</strong><p>법정의무교육 등<br>필수 교육과정</p></span>
+            <span class="go"><svg width="16" height="16" stroke="#2b2350"><use href="#i-go"/></svg></span>
+          </span></a></li>
+        <li><a href="#" class="course win violet">
+          <span class="course-bar"><span class="win-dots"><i></i><i></i><i></i></span></span>
+          <span class="course-body">
+            <svg class="ic" viewBox="0 0 80 64" stroke="#2b2350" stroke-width="2.4" stroke-linejoin="round"><rect x="6" y="6" width="38" height="52" rx="5" fill="#b9c8ff"/><rect x="11" y="11" width="28" height="11" rx="2" fill="#fff"/><g fill="#5c6fd6"><rect x="11" y="27" width="7" height="6" rx="1"/><rect x="21" y="27" width="7" height="6" rx="1"/><rect x="31" y="27" width="7" height="6" rx="1"/><rect x="11" y="37" width="7" height="6" rx="1"/><rect x="21" y="37" width="7" height="6" rx="1"/><rect x="31" y="37" width="7" height="6" rx="1"/><rect x="11" y="47" width="7" height="6" rx="1"/><rect x="21" y="47" width="17" height="6" rx="1"/></g><path d="M48 14h22l6 6v38H48Z" fill="#fff"/><path d="M54 28h16M54 36h16M54 44h12" fill="none"/></svg>
+            <span class="course-txt"><strong>경영/회계/사무</strong><p>조직 운영과 실무 역량<br>강화 교육</p></span>
+            <span class="go"><svg width="16" height="16" stroke="#2b2350"><use href="#i-go"/></svg></span>
+          </span></a></li>
+        <li><a href="#" class="course win pink">
+          <span class="course-bar"><span class="win-dots"><i></i><i></i><i></i></span></span>
+          <span class="course-body">
+            <svg class="ic" viewBox="0 0 80 64" stroke="#2b2350" stroke-width="2.4" stroke-linejoin="round"><rect x="6" y="42" width="11" height="18" fill="#fff"/><rect x="22" y="34" width="11" height="26" fill="#ffc6dd"/><rect x="38" y="26" width="11" height="34" fill="#ff9fc6"/><rect x="54" y="16" width="11" height="44" fill="#ff7aa8"/><path d="M6 32 26 18l12 8L66 6" fill="none" stroke="#e8467a" stroke-width="3.5" stroke-linecap="round"/><path d="M56 4h12v12" fill="none" stroke="#e8467a" stroke-width="3.5" stroke-linecap="round"/></svg>
+            <span class="course-txt"><strong>마케팅/리더십</strong><p>소통과 리더십 역량을<br>키우는 교육</p></span>
+            <span class="go"><svg width="16" height="16" stroke="#2b2350"><use href="#i-go"/></svg></span>
+          </span></a></li>
+        <li><a href="#" class="course win violet">
+          <span class="course-bar"><span class="win-dots"><i></i><i></i><i></i></span></span>
+          <span class="course-body">
+            <svg class="ic" viewBox="0 0 80 64" stroke="#2b2350" stroke-width="2.4" stroke-linejoin="round"><path d="M40 2 64 10v20c0 16-12 26-24 32C28 56 16 46 16 30V10Z" fill="#9fb4ff"/><path d="M40 8 58 14v16c0 12-9 20-18 25-9-5-18-13-18-25V14Z" fill="#cfd9ff"/><rect x="31" y="30" width="18" height="14" rx="3" fill="#fff"/><path d="M34 30v-4a6 6 0 0 1 12 0v4" fill="none"/><circle cx="40" cy="37" r="2" fill="#2b2350"/></svg>
+            <span class="course-txt"><strong>안전/정보보호</strong><p>안전한 서비스 환경을 위한<br>보안 교육</p></span>
+            <span class="go"><svg width="16" height="16" stroke="#2b2350"><use href="#i-go"/></svg></span>
+          </span></a></li>
+        <li><a href="#" class="course win pink">
+          <span class="course-bar"><span class="win-dots"><i></i><i></i><i></i></span></span>
+          <span class="course-body">
+            <svg class="ic" viewBox="0 0 80 64" stroke="#2b2350" stroke-width="2.4" stroke-linejoin="round"><path d="M40 34S22 24 22 13c0-6 4-10 9-10 4 0 7 2 9 6 2-4 5-6 9-6 5 0 9 4 9 10 0 11-18 21-18 21Z" fill="#ff8fbd"/><path d="M4 34c6 0 10 6 14 12 4 5 10 8 18 8h4V44c-6-2-12-6-16-10-4-4-10-10-20-10Z" fill="#c6b9ff"/><path d="M76 34c-6 0-10 6-14 12-4 5-10 8-18 8h-4V44c6-2 12-6 16-10 4-4 10-10 20-10Z" fill="#c6b9ff"/></svg>
+            <span class="course-txt"><strong>요양지원</strong><p>돌봄의 전문성을 높이는<br>요양지원 교육</p></span>
+            <span class="go"><svg width="16" height="16" stroke="#2b2350"><use href="#i-go"/></svg></span>
+          </span></a></li>
+        <li><a href="#" class="course win violet">
+          <span class="course-bar"><span class="win-dots"><i></i><i></i><i></i></span></span>
+          <span class="course-body">
+            <svg class="ic" viewBox="0 0 80 64" stroke="#2b2350" stroke-width="2.4" stroke-linejoin="round"><path d="M10 22h12a5 5 0 1 1 8 0h10v12a5 5 0 1 0 0 8v12H10V42a5 5 0 1 1 0-8Z" fill="#b6e64a"/><path d="M40 6h12a5 5 0 1 1 8 0h10v28H60a5 5 0 1 0-8 0H40V22a5 5 0 1 1 0-8Z" fill="#ff8fbd"/><path d="M40 34h12a5 5 0 1 0 8 0h10v24H40V42a5 5 0 1 1 0-8Z" fill="#7c9bff"/></svg>
+            <span class="course-txt"><strong>기본소양</strong><p>함께 성장하는<br>기본 소양 교육</p></span>
+            <span class="go"><svg width="16" height="16" stroke="#2b2350"><use href="#i-go"/></svg></span>
+          </span></a></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- BOTTOM BANNER -->
+  <section class="bottom-banner">
+    <div class="inner">
+      <div class="bb-copy">
+        <h2>전문적인 교육이<br><em>더 따뜻한 사회를 만듭니다.</em></h2>
+        <svg viewBox="0 0 150 90" aria-hidden="true">
+          <g stroke="#2b2350" stroke-width="2.6" stroke-linejoin="round">
+            <path d="M8 56c22-8 44-6 62 6 18-12 40-14 62-6l-4 26c-20-6-40-4-58 6-18-10-38-12-58-6Z" fill="#fff"/>
+            <path d="M70 62v26"/>
+            <path d="M70 46S54 36 54 25c0-6 4-10 9-10 4 0 6 2 7 5 1-3 3-5 7-5 5 0 9 4 9 10 0 11-16 21-16 21Z" fill="#ff8fbd"/>
+          </g>
+          <use href="#i-sparkle" x="0" y="20" width="18" height="18"/>
+          <g stroke="#2b2350" stroke-width="2.4" stroke-linecap="round" fill="#e6ff5a"><rect x="104" y="12" width="6" height="16" rx="3" transform="rotate(-25 107 20)"/><rect x="118" y="22" width="6" height="14" rx="3" transform="rotate(-55 121 29)"/></g>
+        </svg>
+      </div>
+      <ul class="bb-links">
+        <li><a href="#"><svg width="40" height="36" viewBox="0 0 40 36" fill="#fff" stroke="#2b2350" stroke-width="2.4" stroke-linejoin="round"><path d="M2 6c6-3 12-3 18 2 6-5 12-5 18-2v26c-6-3-12-3-18 2-6-5-12-5-18-2Z" fill="#e6e1ff"/><path d="M20 8v26"/></svg>이용안내</a></li>
+        <li><a href="#"><svg width="36" height="38" viewBox="0 0 36 38" fill="#fff" stroke="#2b2350" stroke-width="2.4" stroke-linejoin="round"><rect x="3" y="2" width="30" height="34" rx="4"/><path d="M10 12h16M10 19h16M10 26h10"/></svg>학습가이드</a></li>
+        <li><a href="#"><svg width="40" height="38" viewBox="0 0 40 38" fill="none" stroke="#2b2350" stroke-width="2.4" stroke-linejoin="round"><path d="M5 22v-4a15 15 0 0 1 30 0v4"/><rect x="3" y="20" width="8" height="12" rx="3" fill="#fff"/><rect x="29" y="20" width="8" height="12" rx="3" fill="#fff"/><path d="M33 32c0 3-4 4-9 4"/></svg>문의하기</a></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="inner">
+    <a href="#" class="logo">
+      <svg class="logo-mark" viewBox="0 0 70 34" role="img" aria-label="PASS"><use href="#i-logo"/></svg>
+      <strong>전북특별자치도 사회서비스교육원</strong>
+    </a>
+    <nav class="f-links" aria-label="정책 링크"><a href="#">이용약관</a><a href="#">개인정보처리방침</a></nav>
+  </div>
+</footer>
+
+<script>
+(function(){
+  // 전체메뉴
+  var btn = document.querySelector('.menu-btn');
+  var menu = document.getElementById('allMenu');
+  btn.addEventListener('click', function(){
+    var open = btn.getAttribute('aria-expanded') === 'true';
+    btn.setAttribute('aria-expanded', String(!open));
+    menu.classList.toggle('is-open', !open);
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && menu.classList.contains('is-open')) { btn.click(); btn.focus(); }
+  });
+
+  // 공지 탭
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  function select(tab){
+    tabs.forEach(function(t){
+      var on = t === tab;
+      t.setAttribute('aria-selected', on);
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    });
+  }
+  tabs.forEach(function(t, i){
+    t.addEventListener('click', function(){ select(t); });
+    t.addEventListener('keydown', function(e){
+      var n = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!n) return;
+      var next = tabs[(i + n + tabs.length) % tabs.length];
+      select(next); next.focus();
+    });
+  });
+})();
+</script>
+</body>
+</html>

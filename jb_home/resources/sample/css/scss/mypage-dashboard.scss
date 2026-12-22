@@ -1,0 +1,4 @@
+@charset "UTF-8";
+// 마이페이지 학습 대시보드(mypage.html) 전용 스타일. 공통 CSS(common.css·board.css·sub.css) 뒤에 읽어 그 위에 얹는다.
+@use 'utils';
+@use 'pages/mypage_dashboard';

@@ -12,7 +12,7 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
     public let pluginMethods: [CAPPluginMethod] = [
         "hasAccess", "setTheme", "requestAccess", "removeFolder", "getLibrary", "requestAudio", "getSystemFonts",
         "requestNotifications", "listDir", "getArt", "getThumb", "getTags", "saveText", "shareFile", "saveImage",
-        "pickText", "shareText", "setQueue", "play", "pause", "seekTo", "setSpeed", "getResume", "setSleep", "setEq", "skipTo",
+        "pickText", "shareText", "setQueue", "play", "pause", "seekTo", "setSpeed", "getResume", "resetResume", "exportResume", "importResume", "setSleep", "setRepeat", "setEq", "setHideArt", "skipTo",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private static let thumbSize = 144
@@ -253,7 +253,7 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
                 if item.discNumber > 0 { add("디스크", String(item.discNumber)) }
                 add("작곡가", item.composer)
                 add("가사", item.lyrics)
-                result["path"] = "음악 보관함"
+                result["path"] = "미디어 보관함"
             } else {
                 _ = Artwork.withAsset(uri, head: head) { asset -> Bool? in
                     for meta in asset.commonMetadata {
@@ -393,7 +393,10 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
                 return
             }
             PHPhotoLibrary.shared().performChanges({
-                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+                let options = PHAssetResourceCreationOptions()
+                // 움짤은 GIF라고 알려 주어야 사진 앱에서도 움직인다.
+                if call.getString("name", "").lowercased().hasSuffix(".gif") { options.uniformTypeIdentifier = "com.compuserve.gif" }
+                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: options)
             }) { ok, _ in
                 if ok { call.resolve() } else { call.reject("이미지를 저장하지 못했습니다.") }
             }
@@ -468,10 +471,21 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
         }
     }
 
+    @objc func setRepeat(_ call: CAPPluginCall) {
+        let mode = call.getString("mode", "off")
+        onMain { self.player.repeatMode = mode; call.resolve() }
+    }
+
     @objc func setEq(_ call: CAPPluginCall) {
         let gains = (call.options["gains"] as? [Any] ?? []).map { Float(($0 as? NSNumber)?.doubleValue ?? 0) }
         let enabled = call.getBool("enabled", false)
         onMain { self.player.setEq(enabled: enabled, gains: gains); call.resolve() }
+    }
+
+    /// 앨범아트 숨기기: 잠금화면·제어 센터의 앨범아트도 흐리게 한다.
+    @objc func setHideArt(_ call: CAPPluginCall) {
+        let hide = call.getBool("hide", false)
+        onMain { self.player.setHideArt(hide); call.resolve() }
     }
 
     /// 폴더의 마지막 곡과 곡별 들은 위치를 돌려준다.
@@ -479,14 +493,32 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
         let folder = call.getString("folder", "")
         let uris = call.options["uris"] as? [String] ?? []
         var positions: [String: Any] = [:]
+        var done: [String] = []
         for uri in uris {
             let p = resume.position(uri)
             if p > 0 { positions[uri] = Int(p) }
+            if resume.done(uri) { done.append(uri) }
         }
-        var result: [String: Any] = ["positions": positions]
+        var result: [String: Any] = ["positions": positions, "done": done]
         if let last = resume.lastUri(folder) { result["uri"] = last }
         if let lastFolder = resume.lastFolder() { result["lastFolder"] = lastFolder }
         call.resolve(result)
+    }
+
+    /// 폴더의 청취 기록을 지운다. 북마크와 재생 기록(달력)은 그대로 둔다.
+    @objc func resetResume(_ call: CAPPluginCall) {
+        resume.reset(folder: call.getString("folder", ""), uris: call.options["uris"] as? [String] ?? [])
+        call.resolve()
+    }
+
+    /// 전체 내보내기: 트랙별 들은 위치, 다 들음, 폴더별 마지막 트랙
+    @objc func exportResume(_ call: CAPPluginCall) {
+        call.resolve(resume.dump())
+    }
+
+    /// 전체 들여오기. 이 기기에 없는 위치만 채운다.
+    @objc func importResume(_ call: CAPPluginCall) {
+        call.resolve(["added": resume.restore(call.options["data"] as? [String: Any] ?? [:])])
     }
 }
 
