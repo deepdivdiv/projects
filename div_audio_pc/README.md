@@ -8,7 +8,7 @@
 | --- | --- |
 | `npm start` | 소스에서 바로 실행 |
 | `npm test` | ZIP, 태그, 곡 모으기 시험 |
-| `npm run e2e` | 앱을 띄워 실제 파일을 재생하며 시험. 실행 파일 경로를 주면 빌드한 파일을 시험 |
+| `npm run e2e` | 앱을 띄워 실제 파일을 재생하며 시험. 실행 파일 경로를 주면 빌드한 파일을 시험. `DAA_PART=1`과 `DAA_PART=2`를 동시에 돌리면 절반쯤 걸린다 |
 | `npm run port` | 폰 앱의 화면 변경을 가져오기 |
 | `npm run dist` | `dist/`에 설치 파일과 포터블 파일 만들기 |
 
@@ -31,4 +31,4 @@ VS Code 안에서 `ELECTRON_RUN_AS_NODE`가 켜져 있으면 Electron이 시작�
 
 ## 사용자 데이터
 
-`%APPDATA%\DIV AUDIO APP`에 재생목록(`playlist.json`), 이름 붙여 저장한 재생목록(`playlists.json`), 테마(`theme.json`), 창 크기(`window.json`), 미니/플로팅 창 상태와 투명도(`compact.json`), 북마크, 이어듣기 위치, 설정이 있습니다. 프로그램을 지워도 남습니다.
+`%APPDATA%\DIV AUDIO APP`에 재생목록(`playlist.json`), 이름 붙여 저장한 재생목록(`playlists.json`), 테마(`theme.json`), 창 크기(`window.json`), 미니/플로팅 창 상태와 투명도(`compact.json`), 북마크, 이어듣기 위치, 설정이 있습니다. 프로그램을 지워도 남습니다. 자동 백업을 켜면 다운로드 폴더의 `DIV AUDIO APP 백업`에 위의 내용을 JSON 하나로 저장하고 최근 5개만 둡니다.

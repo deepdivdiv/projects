@@ -25,7 +25,11 @@ new Function('window', fs.readFileSync(path.resolve(root, '../music_apk/www/lice
 const fonts = phone.LICENSES.split('────────────────────').map(s => s.trim()).find(s => s.startsWith('SIL Open Font License'));
 if (!fonts) throw new Error('폰 앱 라이선스에서 글꼴 부분을 찾지 못했습니다.');
 
-const text = [...[...seen.keys()].sort().map(k => seen.get(k)), fonts].join('\n\n----------\n\n')
+// 메모 띄어쓰기 모델(quickspacer)도 폰 앱에서 가져온다.
+const spell = phone.LICENSES.split('────────────────────').map(s => s.trim()).find(s => s.includes('ParkSangJun'));
+if (!spell) throw new Error('폰 앱 라이선스에서 quickspacer 부분을 찾지 못했습니다.');
+
+const text = [...[...seen.keys()].sort().map(k => seen.get(k)), fonts, `quickspacer (띄어쓰기 모델)\n${spell}`].join('\n\n----------\n\n')
   + '\n\n----------\n\nChromium 및 함께 포함된 구성 요소의 라이선스는 설치 폴더의 LICENSES.chromium.html에 있습니다.\n';
 fs.writeFileSync(path.join(root, 'www', 'licenses.js'), `window.LICENSES = ${JSON.stringify(text)};\n`);
 console.log('완료', seen.size);

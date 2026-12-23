@@ -274,6 +274,8 @@
       ],
     }),
     saveText: (name, text) => N.call('saveText', name, text),
+    autoBackup: (name, prefix, text, keep) => N.call('autoBackup', name, prefix, text, keep),
+    trackPath: uri => N.call('trackPath', uri),
     saveImage: (name, data) => N.call('saveImage', name, data),
     shareText: (title, text) => N.call('copyText', text),
     copyImage: data => N.call('copyImage', data),
@@ -307,6 +309,16 @@
       const positions = {};
       for (const u of uris) if (resume.p[u]) positions[u] = resume.p[u];
       return { uri: resume.f[folderPath], positions, done: uris.filter(u => resume.d[u]), lastFolder: resume.last };
+    },
+    // 전체 내보내기·자동 백업에 담는 이어듣기 기록. 들여올 때는 없는 것만 채운다(폰과 같은 모양).
+    exportResume: async () => { saveNow(); return { p: resume.p, d: Object.keys(resume.d), f: resume.f, last: resume.last }; },
+    async importResume(data) {
+      let added = 0;
+      for (const [uri, pos] of Object.entries(data.p || {})) if (!resume.p[uri] && Number(pos) > 0) { resume.p[uri] = Number(pos); added++; }
+      for (const uri of data.d || []) resume.d[uri] = 1;
+      for (const [place, uri] of Object.entries(data.f || {})) if (!resume.f[place]) resume.f[place] = uri;
+      writeResume();
+      return { added };
     },
     async play() {
       if (!q[i]) return;

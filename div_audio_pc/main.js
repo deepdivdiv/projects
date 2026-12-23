@@ -13,7 +13,7 @@ const tags = require('./src/tags');
 const tagEdit = require('./src/tag-edit');
 
 const APP_ID = 'com.snet.divaudio.pc';
-const WWW = path.join(__dirname, 'www');
+const WWW = path.join(__dirname, 'www'), HOME = 'daa://app/index.html';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.woff': 'font/woff', '.woff2': 'font/woff2' };
 const THUMB_SIZE = 160, ART_SIZE = 1000, CACHE_LIMIT = 300, FLUSH_MS = 10000, OPEN_BATCH_MS = 200;
 const MIN_WIDTH = 360, MIN_HEIGHT = 620;
@@ -177,6 +177,12 @@ const api = {
     const zip = await zips.load(place);
     return { name: zip.name, parent: zip.source ? parentOf(clean(zip.source)) : null, tracks: fs.existsSync(zip.source) ? zip.tracks : [] };
   },
+  // 재생목록에 없는 북마크의 트랙이 아직 그 자리에 있으면 그 파일(ZIP 안의 트랙이면 ZIP)의 경로를 돌려준다.
+  async trackPath(uri) {
+    const s = await media.source(uri);
+    const file = s.file || (await zips.resolve(uri)).zipPath;
+    return file && fs.existsSync(file) ? file : null;
+  },
   async revealTrack(uri) {
     const s = await media.source(uri);
     shell.showItemInFolder(s.file || (await zips.resolve(uri)).zipPath);
@@ -202,6 +208,17 @@ const api = {
     if (!file) return { cancelled: true };
     await fs.promises.writeFile(file, text);
     return { path: file };
+  },
+  // 자동 백업: 묻지 않고 다운로드 폴더의 'DIV AUDIO APP 백업'에 저장하고, 이 프로그램이 만든 것(prefix)만 최근 keep개를 남긴다.
+  async autoBackup(name, prefix, text, keep) {
+    const dir = path.join(process.env.DAA_SAVE_DIR || app.getPath('downloads'), 'DIV AUDIO APP 백업');
+    await fs.promises.mkdir(dir, { recursive: true });
+    const file = path.join(dir, safeName(name)), temp = file + '.tmp';
+    await fs.promises.writeFile(temp, text);
+    await fs.promises.rename(temp, file);
+    const mine = (await fs.promises.readdir(dir)).filter(n => n.startsWith(prefix) && /\d{8}_\d{6}\.json$/.test(n)).sort();
+    for (const old of mine.slice(0, -keep)) await fs.promises.unlink(path.join(dir, old)).catch(() => {});
+    return file;
   },
   async saveImage(name, base64) {
     const gif = /\.gif$/i.test(name); // 움짤로 내보낸 북마크 이미지
@@ -364,8 +381,9 @@ function createWindow() {
   win.on('unmaximize', sendWindow);
   win.on('closed', () => { clearInterval(hoverTimer); win = null; });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', e => e.preventDefault());
-  win.loadURL('daa://app/index.html');
+  // 다른 곳으로 넘어가는 것만 막는다. 전체 들여오기 뒤에 스스로 다시 불러오는 것은 된다.
+  win.webContents.on('will-navigate', e => { if (e.url !== HOME) e.preventDefault(); });
+  win.loadURL(HOME);
 }
 
 function serve(request) {

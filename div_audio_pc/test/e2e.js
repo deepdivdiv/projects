@@ -9,7 +9,10 @@ const iconv = require('iconv-lite');
 const puppeteer = require('puppeteer-core');
 
 const FIX = 'D:/git_home/music_apk/android/app/src/test/resources/';
-const ROOT = 'D:/tmp/daa_e2e', LIB = `${ROOT}/음악`, DATA = `${ROOT}/data`, SAVE = `${ROOT}/saved`, SHOTS = process.env.DAA_SHOTS || `${ROOT}/shots`;
+// 두 부분을 동시에 돌려 시간을 줄일 수 있다: DAA_PART=1(기본 기능), DAA_PART=2(1.9.0의 북마크·백업). 없으면 모두 차례로 돌린다.
+const PART = process.env.DAA_PART || '', BOTH = /^(첫 화면|폴더를 끌어다 놓으면|앱 오류 없음)/;
+let inNew = false;
+const ROOT = 'D:/tmp/daa_e2e' + PART, LIB = `${ROOT}/음악`, DATA = `${ROOT}/data`, SAVE = `${ROOT}/saved`, SHOTS = process.env.DAA_SHOTS || `${ROOT}/shots`;
 const EXE = process.argv[2] || path.resolve(__dirname, '../node_modules/electron/dist/electron.exe');
 const sleep = ms => new Promise(r => { setTimeout(r, ms); });
 const results = [];
@@ -69,6 +72,8 @@ function fixtures() {
     { id: '1', folder: '/storage/emulated/0/Music/듣기 #1', label: 'Music/듣기 #1', uri: 'content://media/external/audio/media/12', title: '02 둘째', position: 4000, memo: '폰에서 쓴 메모' },
     { id: '2', folder: '/storage/emulated/0/Other', label: 'Other', uri: 'x', title: '없는 곡', position: 1000, memo: '다른 폴더' },
   ] }));
+  fs.mkdirSync(`${ROOT}/밖`);
+  fs.copyFileSync(FIX + 'tone.wav', `${ROOT}/밖/밖의 트랙.wav`);
   const wav = fs.readFileSync(FIX + 'tone.wav');
   zipOf(`${LIB}/수업자료.zip`, [['1강.wav', wav, true], ['2강.mp3', fs.readFileSync(FIX + 'info.mp3'), false]]);
   zipOf(`${ROOT}/추가/묶음.zip`, [['묶음/맨위 곡.wav', wav, false], ['묶음/1부/1부 1번.wav', wav, false], ['묶음/1부/1부 2번.wav', wav, true], ['묶음/2부/2부 1번.wav', wav, false]]);
@@ -106,6 +111,7 @@ async function close(app) {
   await sleep(300);
 }
 async function step(name, fn) {
+  if (PART && !BOTH.test(name) && inNew !== (PART === '2')) return;
   try {
     await fn();
     results.push(['ok', name]);
@@ -119,7 +125,7 @@ async function step(name, fn) {
 
 (async () => {
   fixtures();
-  let app = await launch(9341), g = app.page;
+  let app = await launch(9341 + Number(PART) * 10), g = app.page;
   const hidden = id => g.$eval('#' + id, e => getComputedStyle(e).display === 'none');
   const text = id => g.$eval('#' + id, e => e.textContent);
   const rowsOf = () => g.$$eval('#playlist li[data-i] .name', l => l.map(x => x.textContent));
@@ -837,7 +843,7 @@ async function step(name, fn) {
     await g.evaluate(() => [...document.querySelectorAll('#playlist li.groupRow')].find(x => x.querySelector('.name').textContent === '수업자료').querySelector('.foldBtn').click());
     await g.evaluate(() => [...document.querySelectorAll('#themeChips button')].find(x => x.textContent === '핑크').click()); await sleep(300);
     await close(app);
-    app = await launch(9342); g = app.page;
+    app = await launch(9342 + Number(PART) * 10); g = app.page;
     await sleep(600);
     assert.equal(await text('trackTitle'), '02 둘째');
     assert.match(await text('timeCur'), /00:06/);
@@ -946,13 +952,160 @@ async function step(name, fn) {
     assert.equal(await hidden('tagEditor'), true);
     assert.match(await text('toast'), /ZIP 안의 곡은 태그를 고칠 수 없습니다/);
   });
+  // ---- 1.9.0: 폰 2.6에서 옮긴 북마크 기능 ----
+  const markRows = () => g.$$eval('#sheetList li[data-mark]', l => l.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
+  const typeSearch = async q => { await g.evaluate(v => { const i = document.getElementById('markSearch'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); }, q); await sleep(400); };
+  const clickMark = async (memo, button = 'left') => {
+    const p = await g.evaluate(m => { const li = [...document.querySelectorAll('#sheetList li[data-mark]')].find(x => x.innerText.includes(m)); li.scrollIntoView({ block: 'nearest' }); const b = li.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, memo);
+    await g.mouse.click(p.x, p.y, { button }); await sleep(500);
+  };
+  inNew = true;
+  const keptMarks = await g.evaluate(() => localStorage.bookmarks);
+  await step('북마크 메모 검색: 다른 작품까지, 초성, Ctrl+F', async () => {
+    await playRow('01 첫째');
+    await g.evaluate(async root => {
+      const list = await window.Bridge.loadPlaylist(), t = list.find(x => x.title === '01 첫째'), z = list.find(x => x.title === '1강');
+      const mark = (id, folder, uri, title, position, memo) => ({ id, folder, uri, title, position, memo, duration: 12000 });
+      localStorage.bookmarks = JSON.stringify([
+        mark('n1', t.dir, t.uri, t.title, 2000, '고백하는 장면'), mark('n2', t.dir, t.uri, t.title, 5000, '다른 대사'),
+        mark('n3', z.dir, z.uri, z.title, 3000, 'ZIP 안의 고백'),
+        mark('n4', root + '/밖', 'file:///' + encodeURI(root + '/밖/밖의 트랙.wav'), '밖의 트랙', 4000, '목록에 없는 고백'),
+        mark('n5', root + '/없음', 'file:///' + encodeURI(root + '/없음/사라진 트랙.wav'), '사라진 트랙', 4000, '사라진 파일'),
+      ]);
+    }, ROOT);
+    await click('btnMarks');
+    assert.match(await text('markFilter'), /재생목록 \d+지금 트랙 2모든 작품 5/);
+    await g.keyboard.down('Control'); await g.keyboard.press('f'); await g.keyboard.up('Control'); await sleep(150);
+    assert.equal(await g.evaluate(() => document.activeElement.id), 'markSearch');
+    await typeSearch('고백');
+    assert.equal((await markRows()).length, 3);
+    await shot('북마크_검색');
+    await typeSearch('ㄱㅂ');
+    assert.equal((await markRows()).length, 3, '초성');
+  });
+  await step('다른 작품의 북마크로 이동: 목록에 있으면 옮기고, 없으면 넣고, 사라졌으면 알려 준다', async () => {
+    await typeSearch('고백');
+    await clickMark('ZIP 안의 고백');
+    assert.equal(await text('trackTitle'), '1강');
+    assert.ok(Math.abs(await pos() - 3) < 1.5, `위치 ${await pos()}`);
+    assert.equal(await g.$eval('#sheetList li.on', e => e.dataset.mark), 'n3', '넓은 창에서 고른 줄 표시');
+    assert.equal((await markRows()).length, 3, '트랙이 바뀌어도 검색 결과 유지');
+    assert.ok(!(await rowsOf()).includes('밖의 트랙'));
+    await clickMark('목록에 없는 고백'); await sleep(900);
+    assert.equal(await text('trackTitle'), '밖의 트랙');
+    assert.ok(Math.abs(await pos() - 4) < 2, `위치 ${await pos()}`);
+    assert.ok((await rowsOf()).includes('밖의 트랙'));
+    await typeSearch('사라진');
+    await clickMark('사라진 파일');
+    assert.match(await text('toast'), /찾을 수 없습니다/);
+    assert.equal(await text('trackTitle'), '밖의 트랙');
+    await g.evaluate(() => window.Bridge.pause());
+  });
+  await step('북마크 여러 개 골라 이미지로 (오른쪽 클릭으로 시작)', async () => {
+    await typeSearch('고백');
+    await clickMark('고백하는 장면', 'right');
+    assert.equal(await text('markPickCount'), '1개 선택');
+    await clickMark('ZIP 안의 고백');
+    assert.equal(await text('markPickCount'), '2개 선택');
+    await shot('북마크_고르기');
+    const before = fs.readdirSync(SAVE).length;
+    await click('markPickGo'); await sleep(1000);
+    assert.equal(await hidden('guideMenu'), false);
+    assert.equal(await g.$$eval('#guidePages button', l => l.length), 3, '전체와 작품 두 개');
+    await shot('북마크_고른_이미지');
+    await click('guideShare'); await sleep(600);
+    assert.match(await text('toast'), /클립보드에 복사했습니다/);
+    const t0 = Date.now();
+    await click('guideSave');
+    for (let n = 0; n < 60 && await g.$eval('#guideSave', e => e.disabled); n++) await sleep(250);
+    if (process.env.DAA_TIME) console.log('     저장 ms', Date.now() - t0, await text('toast'));
+    assert.equal(fs.readdirSync(SAVE).length - before, 1, '보고 있는 탭을 한 장으로 저장');
+    if (!(await hidden('guideMenu'))) await g.keyboard.press('Escape');
+    await sleep(200);
+    await g.keyboard.press('Escape'); await sleep(200);
+    assert.equal(await hidden('markPickBar'), true, 'Esc는 고르기를 먼저 끝낸다');
+    assert.equal(await hidden('sheet'), false);
+    await typeSearch('');
+    await click('btnSheetClose');
+  });
+  await step('폴더 안의 트랙 하나만 북마크 내보내기', async () => {
+    const p = await point('01 첫째');
+    await g.mouse.click(p.x, p.y, { button: 'right' }); await sleep(150);
+    assert.equal(await text('rowMarks'), '북마크 내보내기 (2개)');
+    await click('rowMarks'); await sleep(300);
+    assert.equal(await g.$eval('#exportScopes .on', e => e.textContent), '이 트랙 2');
+    await g.keyboard.press('Escape'); await sleep(200);
+  });
+  await step('메모 띄어쓰기 고치기', async () => {
+    await playRow('01 첫째');
+    await g.keyboard.press('b'); await sleep(200);
+    await g.evaluate(() => { document.getElementById('markMemo').value = '오늘은날씨가정말좋다'; });
+    await click('markSpell');
+    for (let n = 0; n < 40 && await g.$eval('#spellNote', e => e.textContent.includes('고치는')); n++) await sleep(100);
+    assert.equal(await g.$eval('#markMemo', e => e.value), '오늘은 날씨가 정말 좋다');
+    await shot('띄어쓰기');
+    await click('markCancel');
+  });
+  await step('미니 플레이어의 북마크 단추', async () => {
+    const count = () => g.evaluate(() => JSON.parse(localStorage.bookmarks).length), before = await count();
+    await g.evaluate(() => document.getElementById('winMini').click()); await sleep(700);
+    await shot('미니_북마크');
+    await click('cpMark');
+    assert.equal(await count(), before + 1);
+    assert.equal(await g.$eval('#cpMark', e => e.classList.contains('done')), true);
+    const m = await g.evaluate(() => JSON.parse(localStorage.bookmarks).pop());
+    assert.equal(m.title, '01 첫째');
+    assert.ok(m.position > 0 && m.duration > 0);
+    await click('cpExpand'); await sleep(500);
+    await g.evaluate(() => window.Bridge.pause());
+  });
+  await step('자동 백업: 켜면 바로 저장하고 최근 5개만 남긴다', async () => {
+    const dir = `${SAVE}/DIV AUDIO APP 백업`;
+    fs.mkdirSync(dir, { recursive: true });
+    for (let n = 1; n <= 6; n++) fs.writeFileSync(`${dir}/DAA_자동백업_2020010${n}_000000.json`, '{}');
+    fs.writeFileSync(`${dir}/내가 둔 파일.json`, '{}');
+    await click('btnSettings');
+    await g.evaluate(() => [...document.querySelectorAll('#autoChips button')].find(b => b.textContent === '매주').click()); await sleep(700);
+    const files = fs.readdirSync(dir), mine = files.filter(x => x.startsWith('DAA_자동백업_')).sort();
+    assert.equal(mine.length, 5);
+    assert.ok(files.includes('내가 둔 파일.json'), '다른 파일은 지우지 않는다');
+    const data = JSON.parse(fs.readFileSync(`${dir}/${mine[4]}`, 'utf8'));
+    assert.equal(data.type, 'full');
+    assert.ok(data.pc.playlist.length > 3 && data.pc.playlists && data.storage.bookmarks && Object.keys(data.resume.p).length, '재생목록, 북마크, 이어듣기');
+    await g.$eval('#autoBox', e => e.scrollIntoView()); await sleep(150);
+    await shot('자동백업');
+    await click('autoNow'); await sleep(400);
+    assert.match(await text('toast'), /저장했습니다/);
+  });
+  await step('전체 내보내기와 들여오기: 재생목록과 북마크가 돌아온다', async () => {
+    await click('btnFullExport'); await sleep(500);
+    const file = fs.readdirSync(SAVE).find(x => x.startsWith('DAA_전체백업_'));
+    assert.ok(file, '파일 없음');
+    fs.copyFileSync(`${SAVE}/${file}`, `${ROOT}/phone_backup.json`);
+    const rows = await rowsOf(), marksNow = await g.evaluate(() => JSON.parse(localStorage.bookmarks).length);
+    await click('btnSettingsClose');
+    await click('btnClearList'); await sleep(500);
+    assert.equal((await rowsOf()).length, 0);
+    await g.evaluate(() => { localStorage.bookmarks = '[]'; });
+    dialogAnswer = true;
+    await g.evaluate(() => { setTimeout(() => document.getElementById('btnFullImport').click(), 0); });
+    for (let n = 0; n < 40 && !(await rowsOf().catch(() => [])).length; n++) await sleep(250);
+    await sleep(300);
+    if (process.env.DAA_TIME) console.log('     창', app.dialogs.slice(-3), await text('toast'));
+    dialogAnswer = false;
+    assert.deepEqual(await rowsOf(), rows);
+    assert.equal(await g.evaluate(() => JSON.parse(localStorage.bookmarks).length), marksNow);
+    await g.evaluate(v => { localStorage.bookmarks = v; const p = JSON.parse(localStorage.prefs); delete p.autoBackup; delete p.markFilter; localStorage.prefs = JSON.stringify(p); }, keptMarks);
+    await g.reload(); await sleep(1200);
+  });
+  inNew = false;
   await step('앱 오류 없음', async () => {
     assert.deepEqual(app.errors, []);
   });
   const seen = app.errors.slice();
   await close(app);
   await step('탐색기에서 연 파일: 꺼져 있으면 켜면서 넣고 재생한다', async () => {
-    app = await launch(9343, [`${ROOT}/추가/또 연 곡.wav`.replace(/\//g, '\\')]); g = app.page;
+    app = await launch(9343 + Number(PART) * 10, [`${ROOT}/추가/또 연 곡.wav`.replace(/\//g, '\\')]); g = app.page;
     await sleep(1000);
     assert.equal(await text('trackTitle'), '또 연 곡');
     assert.ok((await rowsOf()).includes('한글 제목'), '기존 목록 유지');
